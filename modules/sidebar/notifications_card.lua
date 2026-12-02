@@ -68,23 +68,7 @@ local summary_model = computed({ mantle.notifications, mantle.applications }, fu
     return { count = count, recent = recent }
 end, { count = 0, recent = {} })
 
--- Active inline transient notification: newest unexpired & unseen item when popup is closed and not DND.
-local transient_notif = computed({
-    mantle.notifications,
-    notif_state.popup_seen,
-    ui_state.popup_showing("notifications"),
-}, function(inbox, seen, center_open)
-    if center_open or inbox == nil or inbox.dnd then
-        return false
-    end
-    seen = seen or {}
-    for _, n in ipairs(inbox.feed or {}) do
-        if not n.expired and not seen[notifications.notification_key(n)] then
-            return n
-        end
-    end
-    return false
-end, false)
+local transient_notif = notif_state.transient
 
 ---@param output string
 ---@return Node

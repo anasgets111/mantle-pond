@@ -22,7 +22,7 @@ end
 ---@field password? boolean Password styling/masking; requires `secure_submit` (Mantle only masks `secure_submit` fields).
 ---@field allow_reveal? boolean Show reveal eye on `secure_submit` fields (note: Mantle scrubs typed text when toggling `masked`).
 ---@field mask_character? string Default `"■"` (Pond's password character).
----@field secure_submit? { capability: string, action: string, name?: string }
+---@field secure_submit? { capability: string, action: string }|{ capability: string, action: string, name: string }
 ---@field focus_target? FocusHandle
 ---@field autofocus? boolean|Bound
 ---@field disabled? boolean|Bound

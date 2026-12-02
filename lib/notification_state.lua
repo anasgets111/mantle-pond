@@ -5,7 +5,7 @@ local notifications = require("lib.notifications")
 local util = require("lib.util")
 local store = require("lib.store")
 local disclosure = require("lib.disclosure")
-local theme = require("config.theme")
+local ui_state = require("lib.ui_state")
 
 -- The Supervisor is silent until a tier is set.
 local SOUNDS = "/usr/share/sounds/freedesktop/stereo/"
@@ -40,6 +40,23 @@ end, false):on_change(function(quiet)
     mantle.notifications:set_quiet(quiet)
 end)
 
+-- Pond's one transient: the newest unseen, unexpired notification that DND or screen sharing does
+-- not quiet (critical breaks through), hidden while the center is open. The expanded sidebar shows
+-- it inline; the toast shows it while the sidebar is collapsed.
+M.transient = computed({ mantle.notifications, M.popup_seen, M.sharing, ui_state.popup_showing("notifications") },
+    function(inbox, seen, sharing, center_open)
+        if center_open or inbox == nil then
+            return false
+        end
+        local quiet = inbox.dnd or sharing
+        for _, n in ipairs(inbox.feed or {}) do
+            if not n.expired and not seen[notifications.notification_key(n)] and not (quiet and n.urgency ~= "critical") then
+                return n
+            end
+        end
+        return false
+    end, false)
+
 -- Retire the popup while retaining its history entry.
 function M.hide_popup(notification)
     M.popup_seen:set(util.with(M.popup_seen:get(), notifications.notification_key(notification), true))
@@ -58,7 +75,6 @@ end
 
 -- Tables keep dynamic notification IDs from growing the signal registry.
 M.expanded_groups = disclosure.state("notification_expanded_groups", {})
-M.groups_animating = pulse(M.expanded_groups, theme.notifications.panel_duration + 32)
 M.expanded_messages = disclosure.state("notification_expanded_messages", {})
 
 -- One native field buffer; the ID keeps Send on A from sending B's draft.

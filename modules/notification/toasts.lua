@@ -1,0 +1,113 @@
+-- Pond transient toast (`notifications/ToastWindow.qml`): the one `notification_state.transient`,
+-- shown only while the sidebar is collapsed; expanded, the sidebar card previews it inline.
+-- Positioned beside the sidebar (`exclusive_zone = false` tracks expanded/collapsed width automatically).
+local theme = require("config.theme")
+local util = require("lib.util")
+local ui_state = require("lib.ui_state")
+local notifications = require("lib.notifications")
+local notif_state = require("lib.notification_state")
+local notification_card = require("components.notification_card")
+
+local CRITICAL_POPUP_SECONDS = 60
+local stack_hover = hover("pond_toast_stack")
+
+local lock_active = mantle.lock:map(function(lock)
+    return lock.active == true
+end, false)
+
+-- Retire unread critical toasts into history after 60s when not hovered.
+mantle.clock:on_change(function(system)
+    if stack_hover:get() then
+        return
+    end
+    local seen = notif_state.popup_seen:get()
+    for _, n in ipairs((mantle.notifications:get() or {}).feed or {}) do
+        if n.urgency == "critical" and not seen[notifications.notification_key(n)]
+            and system.time - (n.timestamp or system.time) >= CRITICAL_POPUP_SECONDS then
+            notif_state.hide_popup(n)
+        end
+    end
+end)
+
+local visible_toasts = computed({ notif_state.transient, ui_state.sidebar_expanded, lock_active, mantle.applications },
+    function(n, expanded, locked, apps)
+        if not n or expanded or locked then
+            return {}
+        end
+        local entry = util.app_entry(apps, n.desktop_entry) or util.app_entry(apps, n.app_name)
+        return {
+            {
+                key = notifications.notification_key(n),
+                notification = n,
+                app_name = (entry and entry.name) or n.app_name or "",
+                app_icon = (entry and entry.icon) or n.app_icon or "",
+            },
+        }
+    end, {})
+
+local function toast_card(item)
+    local n = item.notification
+    return rect {
+        width = 288,
+        clip = "none",
+        animate = {
+            opacity = { duration = theme.notifications.panel_duration, easing = "out_cubic", from = 0 },
+            translate = { duration = theme.notifications.panel_duration, easing = "out_cubic", from = { x = -6, y = 0 } },
+        },
+        children = {
+            notification_card {
+                id = "toast_" .. tostring(n.id),
+                notification = n,
+                app_icon = item.app_icon,
+                app_name = item.app_name,
+                toast = true,
+                on_click = function(_, button)
+                    if button == "right" then
+                        notif_state.hide_popup(n)
+                    elseif n.has_default_action then
+                        mantle.notifications:invoke_action(n.id, "default")
+                    else
+                        notif_state.hide_popup(n)
+                        ui_state.open_popup("notifications")
+                    end
+                end,
+            },
+        },
+    }
+end
+
+local has_toasts = visible_toasts:map(function(items)
+    return #items > 0
+end)
+
+return panel {
+    id = "pond_notification_toasts",
+    namespace = "pond-notification-toast",
+    layer = "overlay",
+    output = "active",
+    anchor = { left = true, top = true },
+    exclusive_zone = false,
+    margin = { left = theme.sidebar.outer_margin, top = theme.sidebar.outer_margin },
+    width = 296,
+    visible = util.linger(has_toasts, theme.notifications.panel_duration),
+    -- Bound, never stealing keyboard focus on arrival; only takes on_demand while hovered or typing a reply.
+    keyboard_interactivity = computed({ stack_hover, notif_state.reply_pending }, function(hovered, pending)
+        return (hovered or pending) and "on_demand" or "none"
+    end, "none"),
+    child = column {
+        width = 296,
+        clip = "none",
+        hover = stack_hover,
+        on_hover = function(hovered)
+            mantle.notifications:hold_expiry(hovered and 300 or 0)
+        end,
+        children = {
+            list {
+                width = 288,
+                items = visible_toasts,
+                key = function(item) return item.key end,
+                each = toast_card,
+            },
+        },
+    },
+}

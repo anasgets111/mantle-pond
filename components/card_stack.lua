@@ -9,28 +9,13 @@ local util = require("lib.util")
 ---@field stack Signal<DrawerEntry[]> Stack of `{ page, selection }` entries; top is the front card.
 ---@field pages table<string, Node|fun(entry: DrawerEntry): Node> Page builders or pre-built nodes keyed by `page`.
 ---@field on_pop fun() Called by the floating close button (pops one page, or closes at depth 1).
----@field header_divider? boolean Show Pond's 276px divider at y = 59.5 (default `true`).
 ---@field max_height? number Optional ceiling for the front card.
-
-local function make_divider()
-    return rect {
-        width = 276,
-        height = 1,
-        margin = { left = 20, top = 59.5 },
-        align_h = "start",
-        align_v = "start",
-        z = 2,
-        hittable = false,
-        background = theme.color("outline"),
-    }
-end
 
 ---@param opts PondCardStackOpts
 ---@return Node
 return function(opts)
     local open = opts.open
     local stack = opts.stack
-    local show_divider = opts.header_divider ~= false
     local front_geo = geometry(opts.id .. "_front_geo")
 
     -- Cache built page nodes by page key so push/pop preserves page subtree state and avoids
@@ -85,9 +70,6 @@ return function(opts)
         return effect
     end)
 
-    local back_divider = show_divider and make_divider() or nil
-    local front_divider = show_divider and make_divider() or nil
-
     local back_children = stack:map(function(entries)
         if type(entries) ~= "table" or #entries < 2 then
             return {}
@@ -96,7 +78,7 @@ return function(opts)
         if not page then
             return {}
         end
-        return back_divider and { page, back_divider } or { page }
+        return { page }
     end)
 
     local front_children = stack:map(function(entries)
@@ -107,7 +89,7 @@ return function(opts)
         if not page then
             return {}
         end
-        return front_divider and { page, front_divider } or { page }
+        return { page }
     end)
 
     local back_card = rect {

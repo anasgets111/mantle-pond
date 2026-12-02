@@ -124,6 +124,7 @@ end
 theme.transparent = "#00000000"
 theme.mask_solid = "#FFFFFFFF"
 theme.accent_text = "#4F3D64"
+theme.accent_hover = "#D8B8FA"
 theme.enabled_surface = "#0C3723"
 theme.enabled_mark = "#B0FF4F"
 theme.disabled_surface = "#613129"
@@ -136,12 +137,34 @@ theme.slider_bubble_text = "#000000FF"
 theme.overlay = "#101010"
 theme.media_hover_bg = "#262626"
 
--- Semantic status, battery, updates, and screenshot tokens (Pond QML specs).
+-- Semantic status, battery, updates, calendar, mixer, and screenshot tokens (Pond QML specs).
 theme.battery_charging = "#CBE25B"
 theme.battery_low_yellow = "#FFDC67"
 theme.battery_low_orange = "#FF9F67"
 theme.battery_low_red = "#FD6164"
 theme.battery_badge_fg = "#1D1D1D"
+theme.battery_charge_gradient = {
+    gradient = "linear",
+    angle = 90,
+    stops = {
+        { 0,       theme.rgba_hex(111 / 255, 124 / 255, 50 / 255, 0) },
+        { 0.48134, "#CBE25B" },
+    },
+}
+theme.profile_eco = "#CBE25B"
+theme.profile_balanced = "#E99FFF"
+theme.profile_performance = "#FFE51D"
+theme.calendar_today_fg = "#643957"
+theme.calendar_day_hover = theme.rgba_hex(1, 1, 1, 0.15)
+theme.mixer_live = "#CBE25B"
+theme.surface_track = theme.rgba_hex(1, 1, 1, 0.10)
+theme.subtle_border = theme.rgba_hex(1, 1, 1, 0.20)
+theme.radio_border = theme.rgba_hex(1, 1, 1, 0.30)
+-- `ScrollShade.qml`: shown under a list's top edge once it scrolls.
+theme.scroll_shade = {
+    gradient = "linear",
+    stops = { { 0, theme.rgba_hex(0, 0, 0, 0.20) }, { 1, theme.transparent } },
+}
 theme.update_complete = "#CEF058"
 theme.update_accent = "#CBA6F7"
 theme.update_restart_fg = "#3F1D68"
@@ -197,7 +220,9 @@ theme.font = {
     xs = 11,
     sm = 12,
     md = 13,
+    label = 15,
     lg = 16,
+    heading = 20,
     xl = 32,
 }
 

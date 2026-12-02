@@ -43,7 +43,51 @@ local function value_of(read, payload, max)
 end
 
 local KEY_STEPS = { Left = -1, Down = -1, Right = 1, Up = 1 }
+
+-- Per name for wheel remainder and the hold timer; one shared `on_change` per signal so dynamic
+-- names (ephemeral PipeWire stream ids) never add permanent capability handlers.
 local per_name = {}
+local by_signal = setmetatable({}, { __mode = "k" })
+
+local function clear_hold(entry, active, name, pending)
+    if entry.timer then
+        entry.timer:cancel()
+        entry.timer = nil
+    end
+    if active then
+        active[name] = nil
+    end
+    pending:set(-1)
+end
+
+local function signal_active(signal)
+    local active = by_signal[signal]
+    if active then
+        return active
+    end
+    active = {}
+    by_signal[signal] = active
+    signal:on_change(function(current, previous)
+        for name, held_item in pairs(active) do
+            local held = held_item.pending:get()
+            if held < 0 then
+                active[name] = nil
+            elseif not held_item.dragging:get() then
+                -- Landed, or another writer moved away from `held`; our own writes move toward it.
+                local now = value_of(held_item.read, current, held_item.max)
+                local before = value_of(held_item.read, previous, held_item.max)
+                if now ~= nil and before ~= nil then
+                    local off = math.abs(now - held)
+                    local was = math.abs(before - held)
+                    if off <= held_item.tolerance or off > was + held_item.tolerance then
+                        clear_hold(held_item.entry, active, name, held_item.pending)
+                    end
+                end
+            end
+        end
+    end)
+    return active
+end
 
 ---@param opts PondSliderOpts
 ---@return Node
@@ -56,7 +100,7 @@ return function(opts)
     local max = opts.max or 1
     local steps = opts.steps ~= nil and opts.steps or 100
     local tolerance = (steps > 0 and 0.5 / steps or 0.005) * max
-    local on_change = opts.signal.on_change
+    local active = opts.signal.on_change and signal_active(opts.signal) or nil
     local muted = opts.muted or false
     local show_inline = opts.show_inline_value ~= false
 
@@ -64,38 +108,29 @@ return function(opts)
     if not entry then
         entry = { rest = 0 }
         per_name[opts.name] = entry
-        if on_change then
-            on_change(opts.signal, function(current, previous)
-                local held = pending:get()
-                if dragging:get() or held < 0 then
-                    return
-                end
-                local now = value_of(opts.read, current, max)
-                local before = value_of(opts.read, previous, max)
-                if now == nil or before == nil then
-                    return
-                end
-                local off = math.abs(now - held)
-                local was = math.abs(before - held)
-                if off <= tolerance or off > was + tolerance then
-                    pending:set(-1)
-                end
-            end)
-        end
     end
 
     local function hold(value)
-        if not on_change then
-            pending:set(-1)
+        if not active then
+            clear_hold(entry, nil, opts.name, pending)
             return
         end
         pending:set(value)
+        active[opts.name] = {
+            entry = entry,
+            pending = pending,
+            dragging = dragging,
+            read = opts.read,
+            max = max,
+            tolerance = tolerance,
+        }
         if entry.timer then
             entry.timer:cancel()
         end
         entry.timer = timer(1000, function()
+            entry.timer = nil
             if not dragging:get() then
-                pending:set(-1)
+                clear_hold(entry, active, opts.name, pending)
             end
         end)
     end
