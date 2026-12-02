@@ -134,6 +134,7 @@ end
 
 local strip = rect {
     align_h = "center",
+    margin = { top = S.tray_top },
     padding = S.tray_padding,
     radius = S.tray_radius,
     border_width = 1,
@@ -162,7 +163,8 @@ return {
         open = menu_open,
         width = S.tray_menu_width,
         align_h = "center",
-        margin = { top = S.tray_button + 12 },
+        align_v = "start",
+        margin = { top = S.tray_top + S.tray_button + 2 * S.tray_padding + 6 },
         z = 10,
         accessible_name = "Tray menu",
         on_select = choose,

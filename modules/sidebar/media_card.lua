@@ -165,7 +165,7 @@ return function(output)
 
     local expanded_view = column {
         width = theme.sidebar.expanded_width,
-        visible = expanded,
+        visible = ui_state.sidebar_shown,
         padding = { top = 12, left = 12, right = 12, bottom = 12 },
         spacing = 8,
         children = {
@@ -246,7 +246,7 @@ return function(output)
 
     local collapsed_view = column {
         width = theme.sidebar.collapsed_width,
-        visible = expanded:map(function(exp)
+        visible = ui_state.sidebar_shown:map(function(exp)
             return not exp
         end),
         padding = 8,
@@ -300,7 +300,7 @@ return function(output)
         },
     }
 
-    local card_height = computed({ expanded, card_hover }, function(exp, hovered)
+    local card_height = computed({ ui_state.sidebar_layout, card_hover }, function(exp, hovered)
         if exp then
             return hovered and 92 or 64
         end
@@ -323,8 +323,9 @@ return function(output)
         hover = card_hover,
         classic_color = classic_fill,
         animate = {
-            width = { duration = theme.sidebar.workspace_switch_duration, easing = "out_cubic" },
-            height = { duration = theme.sidebar.media_reveal_duration, easing = "out_cubic" },
+            width = ui_state.sidebar_width_motion,
+            -- Hover reveal: Motion.qml at mediaRevealDuration (Player.qml:36-43).
+            height = ui_state.sidebar_height_motion({ duration = theme.sidebar.media_reveal_duration, easing = { 0.2, 0, 0, 1 } }),
         },
         children = { expanded_view, collapsed_view },
     }

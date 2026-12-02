@@ -119,7 +119,10 @@ return function(output)
     -- Expanded layout (156px wide).
     local expanded_view = column {
         width = theme.sidebar.expanded_width,
-        visible = expanded,
+        visible = ui_state.sidebar_layout,
+        opacity = ui_state.sidebar_shown:map(function(shown)
+            return shown and 1 or 0
+        end),
         children = {
             -- Time + date chip header (opens calendar popup).
             rect {
@@ -375,7 +378,7 @@ return function(output)
     -- Collapsed layout (48px wide, IBM Plex Mono stacked time + date + battery indicator).
     local collapsed_view = column {
         width = theme.sidebar.collapsed_width,
-        visible = expanded:map(function(exp)
+        visible = ui_state.sidebar_layout:map(function(exp)
             return not exp
         end),
         padding = { top = 12, bottom = 10 },
@@ -532,8 +535,9 @@ return function(output)
             return not present
         end),
         animate = {
-            width = { duration = theme.sidebar.workspace_switch_duration, easing = "out_cubic" },
-            radius = { duration = theme.sidebar.workspace_switch_duration, easing = "out_cubic" },
+            width = ui_state.sidebar_width_motion,
+            height = ui_state.sidebar_height_motion(),
+            radius = ui_state.sidebar_width_motion,
         },
         children = { expanded_view, collapsed_view },
     }

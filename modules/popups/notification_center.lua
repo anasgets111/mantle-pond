@@ -57,6 +57,7 @@ local history_model = computed({ mantle.notifications, mantle.applications, noti
                 local is_last_in_group = i == limit
                 local is_last_overall = g_idx == #groups and is_last_in_group
                 rows[#rows + 1] = {
+                    slot = #rows + 1,
                     key = "nc:" .. tostring(n.id) .. ":" .. tostring(n.timestamp),
                     notification = n,
                     app_icon = group.app_icon,
@@ -73,17 +74,46 @@ local history_model = computed({ mantle.notifications, mantle.applications, noti
 
 local clear_hover = hover("pond_nc_clear_all")
 local dnd_hover = hover("pond_nc_dnd")
-local panel_anim = { duration = theme.notifications.panel_duration, easing = "out_cubic" }
+local panel_anim = { duration = theme.notifications.panel_duration, easing = theme.notifications.ease }
+local MAX_HEIGHT = 647
+local screen_geo = geometry("pond_nc_screen")
+local panel_geo = geometry("pond_nc_panel")
+local list_geo = geometry("pond_nc_list")
+local list_scroll = scroll("pond_notif_center_scroll")
 
--- Align vertically near the clicked sidebar notification card, clamped inside the screen.
-local card_margin = computed({ ui_state.popup_anchor, mantle.screens }, function(anchor, screens)
-    local top = math.max(theme.sidebar.outer_margin, (anchor and anchor.y or 10) - 24)
-    local screen = screens and screens[1]
-    if screen and screen.height and screen.height > 0 then
-        top = math.min(top, math.max(theme.sidebar.outer_margin, screen.height - 340))
+-- Centred on the clicked sidebar card, clamped to the screen, pinned at the top once full
+-- height (`CenterWindow.qml:124-128`).
+local card_margin = computed({ ui_state.popup_anchor, screen_geo, panel_geo }, function(anchor, screen, panel)
+    local margin = theme.sidebar.outer_margin
+    local h = panel and panel.height or 0
+    local top = margin
+    if h < MAX_HEIGHT and anchor then
+        top = math.max(margin, anchor.y + anchor.height / 2 - h / 2)
+        if screen and screen.height > 0 then
+            top = math.max(margin, math.min(top, screen.height - margin - h))
+        end
     end
-    return { left = theme.sidebar.outer_margin, top = math.floor(top) }
+    return { left = margin, top = math.floor(top) }
 end, { left = theme.sidebar.outer_margin, top = theme.sidebar.outer_margin })
+
+-- One floating close for the hovered row, outside the list viewport so the first row's close
+-- is not cut (`CenterWindow.qml:305-332`). It keeps its row while the pointer is on it.
+local hovered_row = state("pond_nc_hovered_row", "")
+local float_hover = hover("pond_nc_float_close")
+local row_notification = {}
+-- ponytail: rows past SLOTS get no floating close; raise it if the history cap grows.
+local SLOTS = 64
+local slot_geos = {}
+for i = 1, SLOTS do
+    slot_geos[i] = geometry("pond_nc_slot_" .. i)
+end
+local last_row = ""
+local close_target = computed({ hovered_row, float_hover }, function(id, on_close)
+    if id ~= "" then
+        last_row = id
+    end
+    return (id ~= "" or on_close) and last_row or ""
+end, "")
 
 local center_card = rect {
     id = "pond_notif_center_card",
@@ -102,7 +132,8 @@ local center_card = rect {
         -- 280px visual glass panel (8px narrower on right so floating 24x24 close buttons overhang cleanly).
         rect {
             width = 280,
-            max_height = 647,
+            max_height = MAX_HEIGHT,
+            geometry = panel_geo,
             radius = theme.panel.radius,
             clip = "none",
             compositor_blur = theme.translucent,
@@ -209,7 +240,8 @@ local center_card = rect {
                         list {
                             width = 288,
                             max_height = 580,
-                            scroll = scroll("pond_notif_center_scroll"),
+                            geometry = list_geo,
+                            scroll = list_scroll,
                             hover = list_hover,
                             on_hover = function(hovered)
                                 mantle.notifications:hold_expiry(hovered and 300 or 0)
@@ -218,7 +250,8 @@ local center_card = rect {
                             key = function(entry) return entry.key end,
                             each = function(entry)
                                 local n = entry.notification
-                                return notification_card {
+                                row_notification[entry.key] = n.id
+                                local card = notification_card {
                                     id = "nc_" .. tostring(n.id),
                                     notification = n,
                                     app_icon = entry.app_icon or "",
@@ -234,7 +267,18 @@ local center_card = rect {
                                             notif_state.toggle_message(n.id)
                                         end
                                     end,
+                                    close_hover = computed({ close_target, float_hover }, function(id, on)
+                                        return on and id == entry.key
+                                    end),
+                                    on_hover = function(on)
+                                        if on then
+                                            hovered_row:set(entry.key)
+                                        elseif hovered_row:get() == entry.key then
+                                            hovered_row:set("")
+                                        end
+                                    end,
                                 }
+                                return rect { geometry = slot_geos[entry.slot], children = { card } }
                             end,
                         },
                         text {
@@ -259,6 +303,44 @@ local center_card = rect {
 
 local shown = util.linger(open, theme.notifications.panel_duration)
 
+-- With 2+ notifications the close sits 8 px above its row's top, else 16 px below it; hidden once
+-- it would leave the list viewport. Row rects include the scroll offset.
+local function place_of(id, list, m, geos)
+    for i, entry in ipairs(m.rows) do
+        local geo = entry.key == id and geos[i]
+        if geo and geo.height > 0 and list then
+            local y = geo.y + (m.count >= 2 and -8 or 16)
+            if y >= list.y - 8 and y <= list.y + list.height - theme.notifications.close_size then
+                return { left = list.x + 264, top = y }
+            end
+        end
+    end
+end
+local place_sources = { close_target, list_geo, history_model }
+for i = 1, SLOTS do
+    place_sources[#place_sources + 1] = slot_geos[i]
+end
+local float_place = computed(place_sources, function(id, list, m, ...)
+    return place_of(id, list, m, { ... })
+end)
+-- Keep the last spot while the close fades out, never jumping to the corner.
+local last_place = { left = 0, top = 0 }
+
+local float_close = notification_card.close_button {
+    hover = float_hover,
+    shown = computed({ float_place, open }, function(place, is_open) return place ~= nil and is_open end),
+    margin = float_place:map(function(place)
+        last_place = place or last_place
+        return last_place
+    end),
+    on_click = function()
+        local id = row_notification[close_target:get()]
+        if id then
+            mantle.notifications:dismiss(id)
+        end
+    end,
+}
+
 return panel {
     id = "pond_notification_center",
     namespace = "mantle-pond-notification-center",
@@ -274,6 +356,7 @@ return panel {
     child = rect {
         width = "fill",
         height = "fill",
+        geometry = screen_geo,
         children = {
             scrim {
                 showing = open,
@@ -281,6 +364,7 @@ return panel {
                 on_dismiss = ui_state.close_popup,
             },
             center_card,
+            float_close,
         },
     },
 }

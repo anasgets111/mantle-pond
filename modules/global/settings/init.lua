@@ -40,10 +40,12 @@ local function category(entry)
         background = computed({ theme.current, card_hover }, function(palette, hovered)
             return hovered and (palette.menuCardHoverGradient or palette.menuCardHover) or palette.menuCard
         end),
-        border_width = 1,
-        border_color = computed({ theme.current, card_hover }, function(palette, hovered)
-            return hovered and palette.menuCardHoverBorder or palette.menuCardBorder
-        end),
+        -- Pond's `PanelBorder`: translucent themes only, fading out towards the bottom.
+        border_width = theme.translucent:map(function(on) return on and 1 or 0 end),
+        border_color = computed({ theme.panel_border("menuCardBorder"), theme.panel_border("menuCardHoverBorder"), card_hover },
+            function(rest, hovered_border, hovered)
+                return hovered and hovered_border or rest
+            end),
         hover = card_hover,
         cursor = "pointer",
         accessible_name = entry.label,
@@ -92,23 +94,11 @@ local function back()
     ui_state.pop_settings_page()
 end
 
-local hub = rect {
+local hub = column {
+    spacing = S.category_gap,
     children = {
-        column {
-            align_h = "center",
-            spacing = S.category_gap * 3,
-            children = {
-                tray.strip,
-                column {
-                    spacing = S.category_gap,
-                    children = {
-                        row { spacing = S.category_gap, children = { cells[1], cells[2] } },
-                        row { spacing = S.category_gap, children = { cells[3], cells[4] } },
-                    },
-                },
-            },
-        },
-        tray.menu,
+        row { spacing = S.category_gap, children = { cells[1], cells[2] } },
+        row { spacing = S.category_gap, children = { cells[3], cells[4] } },
     },
 }
 
@@ -131,6 +121,14 @@ local settings = modal {
     kind = "settings",
     showing = ui_state.settings_showing,
     reset_on_close = page_scrolls,
+    -- The tray strip hangs from the screen top over the hub only (`Tray.qml` `cardsOpen`).
+    overlay = rect {
+        width = "fill",
+        height = "fill",
+        children = ui_state.settings_pages:map(function(pages)
+            return page_nodes[pages[#pages]] and {} or { tray.strip, tray.menu }
+        end),
+    },
     card = rect {
         children = ui_state.settings_pages:map(function(pages)
             return { page_nodes[pages[#pages]] or hub }

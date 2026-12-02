@@ -21,6 +21,7 @@ local util = require("lib.util")
 ---@field showing? Signal<boolean> Override visibility signal (default `ui_state.modal_showing(kind)`).
 ---@field card? Node Pre-built custom card instead of building the standard Pond modal card.
 ---@field reset_on_close? ScrollSignal[] Scrolls returned to top when closed.
+---@field overlay? Node Full-screen layer beside the centred card (the settings tray strip).
 
 ---@class PondModal
 ---@field kind string
@@ -166,6 +167,7 @@ local function build(opts)
                     align_v = "center",
                     children = { card_node },
                 },
+                opts.overlay,
             },
         },
         reset_on_close = opts.reset_on_close or {},

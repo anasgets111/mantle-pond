@@ -123,10 +123,10 @@ end
 ---@param output string
 ---@return Node
 return function(output)
-    local expanded = ui_state.sidebar_expanded
+    local expanded = ui_state.sidebar_shown -- content swaps at Pond's progress 0.56
     local update_hover = hover("pond_updates_badge_" .. output)
 
-    local card_width = expanded:map(function(exp)
+    local card_width = ui_state.sidebar_expanded:map(function(exp)
         return exp and theme.sidebar.expanded_width or theme.sidebar.collapsed_width
     end)
 
@@ -145,7 +145,8 @@ return function(output)
             ui_state.toggle_modal("rescue")
         end,
         animate = {
-            width = { duration = theme.sidebar.workspace_switch_duration, easing = "out_cubic" },
+            width = ui_state.sidebar_width_motion,
+            height = ui_state.sidebar_height_motion(),
         },
         child = row {
             width = "fill",
@@ -193,7 +194,8 @@ return function(output)
             end
         end,
         animate = {
-            width = { duration = theme.sidebar.workspace_switch_duration, easing = "out_cubic" },
+            width = ui_state.sidebar_width_motion,
+            height = ui_state.sidebar_height_motion(),
         },
         child = row {
             width = "fill",
@@ -278,7 +280,8 @@ return function(output)
         radius = 12,
         hoverable = false,
         animate = {
-            width = { duration = theme.sidebar.workspace_switch_duration, easing = "out_cubic" },
+            width = ui_state.sidebar_width_motion,
+            height = ui_state.sidebar_height_motion(),
         },
         children = {
             row {
@@ -349,7 +352,8 @@ return function(output)
             end
         end,
         animate = {
-            width = { duration = theme.sidebar.workspace_switch_duration, easing = "out_cubic" },
+            width = ui_state.sidebar_width_motion,
+            height = ui_state.sidebar_height_motion(),
         },
         child = rect {
             width = "fill",

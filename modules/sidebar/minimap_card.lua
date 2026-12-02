@@ -470,7 +470,6 @@ local M = {}
 ---@param output string
 ---@return Node
 function M.card(output)
-    local expanded = ui_state.sidebar_expanded
     local rows_sig = minimap.rows_for(output)
     local map_hover = hover("pond_minimap_" .. output)
     local collapsed_scroll = scroll("pond_minimap_collapsed_scroll_" .. output)
@@ -488,7 +487,7 @@ function M.card(output)
     -- the card's left edge without being clipped.
     local expanded_layer = rect {
         width = theme.sidebar.outer_margin + theme.sidebar.expanded_width,
-        visible = expanded,
+        visible = ui_state.sidebar_shown,
         hover = map_hover,
         children = {
             -- Background card sitting at `x = outer_margin` (10px).
@@ -544,7 +543,7 @@ function M.card(output)
         width = theme.sidebar.collapsed_width,
         margin = { left = theme.sidebar.outer_margin },
         padding = { top = 4, bottom = 4 },
-        visible = expanded:map(function(exp)
+        visible = ui_state.sidebar_shown:map(function(exp)
             return not exp
         end),
         hoverable = false,

@@ -1,6 +1,5 @@
 -- Pond transient toast (`notifications/ToastWindow.qml`): the one `notification_state.transient`,
 -- shown only while the sidebar is collapsed; expanded, the sidebar card previews it inline.
--- Positioned beside the sidebar (`exclusive_zone = false` tracks expanded/collapsed width automatically).
 local theme = require("config.theme")
 local util = require("lib.util")
 local ui_state = require("lib.ui_state")
@@ -9,6 +8,7 @@ local notif_state = require("lib.notification_state")
 local notification_card = require("components.notification_card")
 
 local CRITICAL_POPUP_SECONDS = 60
+local SHADOW_PAD = 55
 local stack_hover = hover("pond_toast_stack")
 
 local lock_active = mantle.lock:map(function(lock)
@@ -50,10 +50,14 @@ local function toast_card(item)
     return rect {
         width = 288,
         clip = "none",
+        -- `ToastWindow.qml:56,73,77`: fade and slide from -4 px, both ways.
         animate = {
-            opacity = { duration = theme.notifications.panel_duration, easing = "out_cubic", from = 0 },
-            translate = { duration = theme.notifications.panel_duration, easing = "out_cubic", from = { x = -6, y = 0 } },
+            opacity = { duration = theme.notifications.panel_duration, easing = theme.notifications.ease, from = 0 },
+            translate = { duration = theme.notifications.panel_duration, easing = theme.notifications.ease, from = { x = -4, y = 0 } },
+            exit = { duration = theme.notifications.panel_duration, easing = theme.notifications.ease, opacity = 0, translate = { x = -4, y = 0 } },
         },
+        opacity = 1,
+        translate = { x = 0, y = 0 },
         children = {
             notification_card {
                 id = "toast_" .. tostring(n.id),
@@ -86,9 +90,13 @@ return panel {
     layer = "overlay",
     output = "active",
     anchor = { left = true, top = true },
-    exclusive_zone = false,
-    margin = { left = theme.sidebar.outer_margin, top = theme.sidebar.outer_margin },
-    width = 296,
+    exclusive_zone = "ignore",
+    -- Pad 55 px for the card shadow without moving the card (`ToastWindow.qml:25,37-49`).
+    margin = ui_state.sidebar_expanded:map(function(expanded)
+        local sidebar = expanded and theme.sidebar.expanded_width or theme.sidebar.collapsed_width
+        return { left = 2 * theme.sidebar.outer_margin + sidebar - SHADOW_PAD, top = 0 }
+    end),
+    padding = { left = SHADOW_PAD, right = SHADOW_PAD, top = theme.sidebar.outer_margin, bottom = SHADOW_PAD },
     visible = util.linger(has_toasts, theme.notifications.panel_duration),
     -- Bound, never stealing keyboard focus on arrival; only takes on_demand while hovered or typing a reply.
     keyboard_interactivity = computed({ stack_hover, notif_state.reply_pending }, function(hovered, pending)

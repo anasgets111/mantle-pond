@@ -5,9 +5,13 @@ local theme = require("config.theme")
 local wallpaper = require("lib.wallpaper")
 local sky_state = require("lib.sky_state")
 
+-- Translucent themes darken the desktop's left edge (wallpaper/desktop/Content.qml `dimmed`).
+local SHADE_WIDTH = string.format("%.4f%%", 788 / 1728 * 100)
+local SHADE_FILL = { gradient = "linear", angle = 90, stops = { { 0, "#00000066" }, { 1, "#00000000" } } }
+
 -- Built twice: niri's `place-within-backdrop` moves a surface rather than copying it, and its rule
 -- matches the default `mantle-<id>` namespace, so neither panel sets one.
-local function wallpaper_panel(id, transition, visible, blur)
+local function wallpaper_panel(id, transition, visible, blur, shaded)
     return panel {
         id = id,
         visible = visible, -- `nil` on the desktop, which is never conditional.
@@ -41,11 +45,12 @@ local function wallpaper_panel(id, transition, visible, blur)
                 height = "fill",
                 effect = effect,
             }
+            local shade = shaded and rect { width = SHADE_WIDTH, height = "fill", background = SHADE_FILL } or nil
             return rect {
                 width = "fill",
                 height = "fill",
-                children = wallpaper.custom_of(output):map(function(custom)
-                    return { custom and picture or sky }
+                children = computed({ wallpaper.custom_of(output), theme.translucent }, function(custom, translucent)
+                    return { custom and picture or sky, translucent and shade or nil }
                 end),
             }
         end,
@@ -58,6 +63,6 @@ local in_overview = mantle.workspaces:map(function(workspaces)
 end, false)
 
 return {
-    desktop = wallpaper_panel("wallpaper", wallpaper.transition()),
+    desktop = wallpaper_panel("wallpaper", wallpaper.transition(), nil, nil, true),
     overview = wallpaper_panel("overview_wallpaper", nil, in_overview, theme.wallpaper.overview_blur),
 }

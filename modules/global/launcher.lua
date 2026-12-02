@@ -158,13 +158,8 @@ local function card(item)
         background = computed({ theme.current, selected }, function(palette, on)
             return on and palette.menuCardHover or palette.menuCard
         end),
-        border_width = 1,
-        border_color = computed({ theme.current, selected }, function(palette, on)
-            return on and palette.menuCardHoverBorder or palette.menuCardBorder
-        end),
         animate = {
             background = { duration = theme.modal.hover_duration, easing = "out_cubic" },
-            border_color = { duration = theme.modal.hover_duration, easing = "out_cubic" },
         },
         cursor = "pointer",
         accessible_name = label,

@@ -1,6 +1,7 @@
 -- Shared navigation state: sidebar collapse, stacked drawers, side popups, and modals.
 local store = require("lib.store")
 local disclosure = require("lib.disclosure")
+local theme = require("config.theme")
 
 local M = {}
 
@@ -21,6 +22,38 @@ function M.toggle_sidebar()
 end
 
 action("sidebar.toggle", M.toggle_sidebar)
+
+-- Sidebar collapse phases (`theme.sidebar.collapse`/`expand`). `sidebar_shown` is Pond's
+-- `collapseProgress < 0.56`, the view that paints; `sidebar_layout` is the view that takes space, so a
+-- card's height follows the swap on collapse and leads it on expand.
+local collapse_swapped = delay(M.sidebar_expanded, theme.sidebar.collapse.swap)
+local expand_swapped = delay(M.sidebar_expanded, theme.sidebar.expand.swap)
+local settled = delay(M.sidebar_expanded, theme.sidebar.collapse.swap + theme.sidebar.collapse.height.duration)
+M.sidebar_shown = computed({ M.sidebar_expanded, expand_swapped, collapse_swapped }, function(exp, e, c)
+    if exp then
+        return e
+    end
+    return c
+end)
+M.sidebar_layout = computed({ M.sidebar_expanded, collapse_swapped }, function(exp, c)
+    return exp or c
+end)
+-- Pond's `collapseProgress < 0.5`, for what snaps at the halfway point.
+M.sidebar_half = delay(M.sidebar_expanded, theme.sidebar.half_swap)
+M.sidebar_width_motion = M.sidebar_expanded:map(function(exp)
+    return exp and theme.sidebar.expand.width or theme.sidebar.collapse.width
+end)
+
+-- Height entry for a card sized from `sidebar_layout`: the collapse phase while the sidebar moves,
+-- `rest` (the card's own tween, or none) once it settles.
+function M.sidebar_height_motion(rest)
+    return computed({ M.sidebar_expanded, settled }, function(exp, was)
+        if exp == was then
+            return rest
+        end
+        return exp and theme.sidebar.expand.height or theme.sidebar.collapse.height
+    end)
+end
 
 -- Stacked bottom-control drawers: "wifi", "audio", "bluetooth", or "".
 M.active_drawer = state("pond_drawer", "")

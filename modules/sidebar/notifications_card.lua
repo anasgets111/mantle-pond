@@ -85,8 +85,12 @@ return function(output)
         return model.count == 0 and "Notifications" or tostring(model.count)
     end)
 
-    local show_inline = computed({ expanded, transient_notif }, function(exp, item)
+    local show_inline = computed({ ui_state.sidebar_layout, transient_notif }, function(exp, item)
         return exp and item ~= false and item ~= nil
+    end)
+    -- Pond pops the preview in once the eased height passes 0.54, 65 ms in (SidebarCard.qml:15,109-115).
+    local preview_shown = computed({ show_inline, delay(show_inline, 65) }, function(now, was)
+        return now and was
     end)
 
     local recent_apps_list = summary_model:map(function(model)
@@ -131,7 +135,7 @@ return function(output)
                     return empty and 8 or 3
                 end),
                 align_v = "center",
-                opacity = computed({ show_inline, summary_model }, function(inline, model)
+                opacity = computed({ preview_shown, summary_model }, function(inline, model)
                     return (inline and model.count == 1) and 0.5 or 1
                 end),
                 children = {
@@ -203,6 +207,10 @@ return function(output)
     local inline_preview = rect {
         width = "fill",
         visible = show_inline,
+        margin = { top = -1 },
+        opacity = preview_shown:map(function(shown)
+            return shown and 1 or 0
+        end),
         padding = theme.notifications.inline_padding,
         radius = theme.sidebar.card_radius,
         hover = preview_hover,
@@ -327,9 +335,7 @@ return function(output)
             return exp and theme.sidebar.expanded_width or theme.sidebar.collapsed_width
         end),
         clip = "none",
-        animate = {
-            width = { duration = theme.sidebar.workspace_switch_duration, easing = "out_cubic" },
-        },
+        animate = { width = ui_state.sidebar_width_motion },
         children = {
             card {
                 id = "pond_notif_card_" .. output,
@@ -338,6 +344,8 @@ return function(output)
                     return empty and 12 or theme.sidebar.card_radius
                 end),
                 clip = "rounded",
+                -- Preview reveal: Motion.qml on `transientProgress` (SidebarCard.qml:17-18).
+                animate = { height = ui_state.sidebar_height_motion({ duration = 300, easing = { 0.2, 0, 0, 1 } }) },
                 child = column {
                     width = "fill",
                     children = { summary_row, inline_preview },

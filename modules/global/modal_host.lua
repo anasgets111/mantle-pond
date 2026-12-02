@@ -81,8 +81,9 @@ return panel {
         width = "fill",
         height = "fill",
         children = {
-            -- Dims, not blurs: cards blur themselves, and a blur region cannot fade.
-            scrim { showing = any_modal },
+            -- Dims, not blurs: cards blur themselves, and a blur region cannot fade. Settings only:
+            -- Pond's launcher and clipboard (Vicinae) leave the wallpaper undimmed.
+            scrim { showing = ui_state.settings_showing },
             -- The catcher contains the cards: `hit::descend` stops at the first child containing the point.
             rect {
                 width = "fill",

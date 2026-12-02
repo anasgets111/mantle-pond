@@ -2,23 +2,20 @@
 -- toast: header (icon, title, time), body, actions, reply, and a floating close button.
 local theme = require("config.theme")
 local icons = require("config.icons")
-local util = require("lib.util")
+local store = require("lib.store")
 local notifications = require("lib.notifications")
 local notif_state = require("lib.notification_state")
 local field = require("components.field")
 
 local hover_anim = { duration = theme.sidebar.hover_duration, easing = "out_cubic" }
 
-local function relative_time(timestamp, min_tick)
-    local minutes = math.max(0, math.floor((min_tick * 60 - (timestamp or min_tick * 60)) / 60))
-    if minutes < 1 then
-        return "Now"
-    elseif minutes < 60 then
-        return tostring(minutes) .. "m"
-    elseif minutes < 1440 then
-        return tostring(math.floor(minutes / 60)) .. "h"
+-- Pond `DateTime.time`: "h:mm AP", or "HH:mm" in 24-hour mode.
+local function clock_label(timestamp, hour24)
+    if hour24 then
+        return os.date("%H:%M", timestamp)
     end
-    return notifications.absolute_time(timestamp)
+    local t = os.date("*t", timestamp)
+    return string.format("%d:%02d %s", (t.hour - 1) % 12 + 1, t.min, t.hour < 12 and "AM" or "PM")
 end
 
 local function muted_text(content)
@@ -43,14 +40,55 @@ end
 ---@field more_count? integer "+N more" toggle for a collapsed group.
 ---@field group_key? string
 ---@field expanded? boolean
+---@field close_hover? Signal<boolean> Hover of a caller's floating close; the card then shows none of its own.
+---@field on_hover? fun(hovered: boolean)
+
+-- `CloseButton.qml`: 24 px dismiss square, shown while its card is hovered.
+---@param props { hover: Signal<boolean>, shown: Signal<boolean>, on_click: fun(), margin: table|Signal<table>, align_h?: string }
+---@return Node
+local function close_button(props)
+    return rect {
+        width = theme.notifications.close_size,
+        height = theme.notifications.close_size,
+        radius = theme.notifications.close_radius,
+        align_h = props.align_h or "start",
+        align_v = "start",
+        margin = props.margin,
+        z = 4,
+        hover = props.hover,
+        opacity = props.shown:map(function(on) return on and 1 or 0 end),
+        hittable = props.shown,
+        background = computed({ theme.current, props.hover }, function(palette, on)
+            return on and palette.notificationCloseHover or palette.notificationCloseFill
+        end),
+        accessible_name = "Dismiss notification",
+        animate = { opacity = hover_anim, background = hover_anim },
+        on_click = props.on_click,
+        children = {
+            icon {
+                name = icons.asset.close,
+                size = theme.notifications.close_icon_size,
+                foreground = computed({ theme.current, props.hover }, function(palette, on)
+                    if not palette.translucent then
+                        return theme.white
+                    end
+                    return on and palette.dismissHoverGlyph or palette.dismissGlyph
+                end),
+                align_h = "center",
+                align_v = "center",
+            },
+        },
+    }
+end
 
 ---@param opts PondNotificationCardOpts
 ---@return Node
-return function(opts)
+local function card(opts)
     local n = opts.notification
     local key = opts.id
     local card_hover = hover("pond_notif_card_" .. key)
-    local close_hover = hover("pond_notif_card_close_" .. key)
+    -- A caller's floating close replaces the card's own (`Card.qml` `closeEnabled`, `extraHovered`).
+    local close_hover = opts.close_hover or hover("pond_notif_card_close_" .. key)
     local hovered = computed({ card_hover, close_hover }, function(c, x) return c or x end)
     -- `State.message`: the body, else the summary (so a summary-only notification shows it twice).
     local runs = notifications.notification_body(n.body, theme.current:get().accent)
@@ -61,15 +99,14 @@ return function(opts)
         row {
             width = "fill",
             height = 16,
-            spacing = 6,
+            spacing = 4,
             align_v = "center",
             children = {
                 opts.app_icon ~= "" and icon { name = opts.app_icon, size = 16, align_v = "center" } or image {
                     source = icons.asset.bell,
-                    width = 14,
-                    height = 14,
+                    width = 16,
+                    height = 16,
                     fit = "contain",
-                    opacity = 0.6,
                     align_v = "center",
                 },
                 text {
@@ -82,7 +119,7 @@ return function(opts)
                     opacity = 0.5,
                     align_v = "center",
                 },
-                muted_text(util.minute:map(function(min_tick) return relative_time(n.timestamp, min_tick) end)),
+                muted_text(store.clock_24h:map(function(hour24) return clock_label(n.timestamp or 0, hour24 == true) end)),
             },
         },
     }
@@ -205,8 +242,8 @@ return function(opts)
             width = "fill",
             height = "fill",
             radius = theme.panel.radius,
-            background = theme.fill("panelGradient", "panelSurface"),
-            effect = theme.dither_for("panelGradient"),
+            -- Flat, never the panel gradient (`notifications/Card.qml:35-37`).
+            background = theme.color("panelSurface"),
             hittable = false,
         })
     end
@@ -221,46 +258,24 @@ return function(opts)
             border_color = opts.toast and (critical and theme.status_red or theme.panel_border("panelBorder")) or nil,
             shadows = opts.toast and theme.front_shadows or nil,
             hover = card_hover,
+            on_hover = opts.on_hover,
             on_click = opts.on_click,
             children = surface_children,
         },
-        rect {
-            width = theme.notifications.close_size,
-            height = theme.notifications.close_size,
-            radius = theme.notifications.close_radius,
-            align_h = "end",
-            align_v = "start",
-            margin = { top = 16 },
-            z = 4,
+    }
+    if not opts.close_hover then
+        children[2] = close_button {
             hover = close_hover,
-            opacity = hovered:map(function(on) return on and 1 or 0 end),
-            hittable = hovered,
-            background = computed({ theme.current, close_hover }, function(palette, on)
-                return on and palette.notificationCloseHover or palette.notificationCloseFill
-            end),
-            accessible_name = "Dismiss notification",
-            animate = { opacity = hover_anim, background = hover_anim },
+            shown = hovered,
+            margin = { top = 16 },
+            align_h = "end",
             on_click = function()
                 mantle.notifications:dismiss(n.id)
             end,
-            children = {
-                icon {
-                    name = icons.asset.close,
-                    size = theme.notifications.close_icon_size,
-                    foreground = computed({ theme.current, close_hover }, function(palette, on)
-                        if not palette.translucent then
-                            return theme.white
-                        end
-                        return on and palette.dismissHoverGlyph or palette.dismissGlyph
-                    end),
-                    align_h = "center",
-                    align_v = "center",
-                },
-            },
-        },
-    }
+        }
+    end
     if opts.show_divider then
-        children[3] = rect {
+        children[#children + 1] = rect {
             width = 248,
             height = 1,
             margin = { left = 16 },
@@ -272,3 +287,11 @@ return function(opts)
 
     return rect { width = 288, clip = "none", children = children }
 end
+
+---@class PondNotificationCard
+---@field close_button fun(props: table): Node
+---@overload fun(opts: PondNotificationCardOpts): Node
+
+---@type PondNotificationCard
+local M = setmetatable({ close_button = close_button }, { __call = function(_, opts) return card(opts) end })
+return M

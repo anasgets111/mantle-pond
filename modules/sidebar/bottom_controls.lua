@@ -125,6 +125,10 @@ local function output_state(output)
     local any_revealed = computed({ wifi_revealed, sound_revealed }, function(w, s)
         return w or s
     end)
+    -- Content leaves at once; the shell holds 76 ms before collapsing (BottomControls.qml:30-31,82-92,341).
+    local reveal_height = computed({ any_revealed, delay(any_revealed, 76) }, function(now, was)
+        return now or was
+    end)
 
     local show_wifi_rates = computed({ wifi_revealed, wifi_status }, function(shown, status)
         return shown and not status.no_internet
@@ -146,6 +150,7 @@ local function output_state(output)
         wifi_revealed = wifi_revealed,
         sound_revealed = sound_revealed,
         any_revealed = any_revealed,
+        reveal_height = reveal_height,
         show_wifi_rates = show_wifi_rates,
     }
     per_output[output] = entry
@@ -217,7 +222,6 @@ return function(output)
                     rotate = opts.rotate,
                     animate = {
                         opacity = { duration = theme.sidebar.hover_duration, easing = "out_cubic" },
-                        rotate = { duration = theme.sidebar.workspace_switch_duration, easing = "out_cubic" },
                     },
                 },
             },
@@ -305,10 +309,11 @@ return function(output)
                 icon = icons.asset.nav_collapse,
                 icon_w = 11,
                 icon_h = 13,
-                rotate = expanded:map(function(exp)
+                -- Pre-rotated glyphs swap at progress 0.5, no spin (BottomControls.qml:330-332).
+                rotate = ui_state.sidebar_half:map(function(exp)
                     return exp and 90 or -90
                 end),
-                accessible_name = expanded:map(function(exp)
+                accessible_name = ui_state.sidebar_half:map(function(exp)
                     return exp and "Collapse sidebar" or "Expand sidebar"
                 end),
                 on_click = function()
@@ -322,6 +327,7 @@ return function(output)
     local reveal_band = rect {
         width = theme.sidebar.expanded_width,
         height = 32,
+        margin = { top = 4 },
         visible = any_revealed,
         clip = "none",
         children = {
@@ -436,16 +442,20 @@ return function(output)
         },
     }
 
-    local expanded_view = column {
+    -- Buttons pinned to the card bottom (`y: height - 44`, BottomControls.qml:280-281), so the reveal
+    -- grows above them and the collapse grows the column upward.
+    local expanded_view = rect {
         width = theme.sidebar.expanded_width,
-        visible = expanded,
-        padding = { top = 4, bottom = 4 },
+        height = "fill",
+        visible = ui_state.sidebar_shown,
         children = {
             reveal_band,
             row {
                 width = theme.sidebar.expanded_width,
                 height = 40,
+                margin = { bottom = 4 },
                 padding = { left = 4, right = 4 },
+                align_v = "end",
                 children = make_slots(false),
             },
         },
@@ -453,24 +463,24 @@ return function(output)
 
     local collapsed_view = column {
         width = theme.sidebar.collapsed_width,
-        visible = expanded:map(function(exp)
+        visible = ui_state.sidebar_shown:map(function(exp)
             return not exp
         end),
         padding = 4,
-        align_h = "center",
+        align_v = "end",
         children = make_slots(true),
     }
 
     local card_width = expanded:map(function(exp)
         return exp and theme.sidebar.expanded_width or theme.sidebar.collapsed_width
     end)
-    local card_height = computed({ expanded, any_revealed }, function(exp, rev)
+    local card_height = computed({ ui_state.sidebar_layout, s.reveal_height }, function(exp, rev)
         if not exp then
             return 168
         end
         return rev and 80 or 48
     end)
-    local card_radius = computed({ expanded, theme.translucent }, function(exp, translucent)
+    local card_radius = computed({ ui_state.sidebar_layout, theme.translucent }, function(exp, translucent)
         if not translucent then
             return theme.sidebar.card_radius
         end
@@ -482,7 +492,6 @@ return function(output)
         width = card_width,
         height = card_height,
         radius = card_radius,
-        clip = "none",
         hover = card_hover,
         on_hover = function(hovered)
             if not hovered then
@@ -490,9 +499,9 @@ return function(output)
             end
         end,
         animate = {
-            width = { duration = theme.sidebar.workspace_switch_duration, easing = "out_cubic" },
-            height = { duration = theme.panel.control_duration, easing = "out_cubic" },
-            radius = { duration = theme.sidebar.workspace_switch_duration, easing = "out_cubic" },
+            width = ui_state.sidebar_width_motion,
+            height = ui_state.sidebar_height_motion({ duration = theme.panel.control_duration, easing = "out_cubic" }),
+            radius = ui_state.sidebar_height_motion(),
         },
         children = { expanded_view, collapsed_view },
     }

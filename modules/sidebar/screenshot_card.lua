@@ -50,7 +50,7 @@ end
 ---@param output string
 ---@return Node
 return function(output)
-    local expanded = ui_state.sidebar_expanded
+    local expanded = ui_state.sidebar_half -- Preview.qml `collapsed` flips at progress 0.5
     local card_hover = hover("pond_screenshot_" .. output)
 
     local has_shot = computed({ screenshot.path, screenshot.output }, function(path, shot_out)
@@ -60,7 +60,7 @@ return function(output)
         return shot_out == nil or shot_out == "" or shot_out == output
     end)
 
-    local card_width = expanded:map(function(exp)
+    local card_width = ui_state.sidebar_expanded:map(function(exp)
         return exp and theme.sidebar.expanded_width or theme.sidebar.collapsed_width
     end)
     local card_height = expanded:map(function(exp)
@@ -80,8 +80,7 @@ return function(output)
         hover = card_hover,
         shadows = theme.screenshot_shadows,
         animate = {
-            width = { duration = theme.sidebar.workspace_switch_duration, easing = "out_cubic" },
-            height = { duration = theme.sidebar.workspace_switch_duration, easing = "out_cubic" },
+            width = ui_state.sidebar_width_motion,
         },
         children = {
             -- Thumbnail frame (`radius = 12`, `1px` translucent border + hover scrim).

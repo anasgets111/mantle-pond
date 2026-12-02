@@ -208,6 +208,7 @@ theme.notifications = {
     compact_close_icon_size = 12,
     compact_close_fill = "#555555",
     panel_duration = 180,
+    ease = { 0.2, 0, 0, 1 }, -- `Motion.qml`
 }
 
 -- Typography (Locked Decisions).
@@ -242,6 +243,20 @@ theme.sidebar = {
     workspace_switch_duration = 180,
     media_control_size = 20,
     media_reveal_duration = 180,
+    -- Pond eases `collapseProgress` 300 ms on bezier (0.2,0,0,1) (Motion.qml), width over 0–0.56 and
+    -- height over 0.56–1 (Theme.qml:101-102). Each phase is that curve's split at 0.56 (68 ms in) on
+    -- collapse, 0.44 (53 ms in) on expand, so collapse runs width then height and expand the reverse.
+    collapse = {
+        swap = 68,
+        width = { duration = 68, easing = { 0.4778, 0, 0.4395, 0.5209 } },
+        height = { duration = 232, easing = { 0.1394, 0.5193, 0.4057, 1 } },
+    },
+    expand = {
+        swap = 53,
+        height = { duration = 53, easing = { 0.5174, 0, 0.5589, 0.4807 } },
+        width = { delay = 53, duration = 247, easing = { 0.112, 0.4791, 0.3431, 1 } },
+    },
+    half_swap = 60, -- progress 0.5: collapse glyph, screenshot size (BottomControls.qml:331, Sidebar.qml:245)
 }
 
 -- Minimap / workspace grid geometry (Theme.qml).
@@ -336,6 +351,8 @@ theme.lock = {
     battery_text = "#1D1D1D",
     battery_track = theme.rgba_hex(0.973, 0.976, 0.976, 0.2),
     label_size = 20,
+    -- One serif line, fixed so an empty prompt or status keeps the field row centred.
+    line = 24,
     edge = 10,
     button = 80,
     nameplate_height = 40,
@@ -346,10 +363,14 @@ theme.lock = {
     battery_pill_min = 34,
     battery_pill_padding = 4,
     wifi_size = 24,
-    field_width = 280,
+    field_width = 320,
     -- One grid cell: the field's height and the orange enter cell beside it.
-    cell = 54,
-    caps_width = 64,
+    cell = 80,
+    -- CAPS/LOCK over the field: CAPS centred 199.5 left of centre, LOCK ending 228 right of it,
+    -- caps tops at y 433 (a 24 px line box at 428; no baseline API, so approximate).
+    caps_span = 456,
+    caps_width = 57,
+    caps_top = 428,
     enter_size = 22,
     moon_width = 1226,
     moon_height = 376,
@@ -489,6 +510,8 @@ theme.settings = {
     caption_gap = 24,
     thumb_width = 160,
     thumb_height = 100,
+    -- The strip's top, from the screen's (`Tray.qml` `bar.y`).
+    tray_top = 15,
     tray_button = 36,
     tray_icon = 16,
     tray_radius = 8,

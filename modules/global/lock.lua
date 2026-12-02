@@ -54,11 +54,11 @@ local shaking = computed({
     return fresh and error_shown
 end)
 
--- A non-password PAM question (a verification code) replaces Pond's "Enter Password".
+-- Only a non-password PAM question (a verification code) shows; Pond's "Enter Password" is greeter-only.
 local prompt_label = mantle.lock:map(function(lock)
     local asked = lock.prompt and util.trim((lock.prompt.text:gsub(":%s*$", ""))) or ""
-    return (asked ~= "" and not asked:lower():find("password")) and asked or "Enter Password"
-end, "Enter Password")
+    return (asked ~= "" and not asked:lower():find("password")) and asked or ""
+end, "")
 
 -- PAM's lines, then a wrong password's error, then the fingerprint hint.
 local status = mantle.lock:map(function(lock)
@@ -217,12 +217,19 @@ local function reveal_button(output)
     })
 end
 
-local function caps_word(word, align)
+-- CAPS and LOCK float above the field's left and right ends (Layout.qml `capsLock*`).
+local function caps_row()
     return rect {
-        width = L.caps_width,
-        align_v = "center",
+        width = L.caps_span,
+        align_h = "center",
+        align_v = "start",
+        margin = { top = L.caps_top },
         opacity = util.choose(caps, 1, 0),
-        children = { serif(word, L.lavender, { width = "fill", text_align = align }) },
+        hittable = false,
+        children = {
+            rect { width = L.caps_width, children = { serif("CAPS", L.lavender, { align_h = "center" }) } },
+            serif("LOCK", L.lavender, { align_h = "end" }),
+        },
     }
 end
 
@@ -230,64 +237,56 @@ end
 local function password_field()
     return row {
         align_v = "center",
-        spacing = L.cell / 2,
+        translate = { x = 0, y = 0 },
+        animate = shaking:map(function(on)
+            return { translate = on and SHAKE or nil }
+        end),
         children = {
-            caps_word("CAPS", "end"),
-            row {
-                align_v = "center",
-                translate = { x = 0, y = 0 },
-                animate = shaking:map(function(on)
-                    return { translate = on and SHAKE or nil }
+            rect {
+                width = L.field_width,
+                height = L.cell,
+                border_width = 1,
+                border_color = computed({ failed, mantle.lock }, function(error_shown, lock)
+                    if lock and lock.unlocking then
+                        return L.success
+                    end
+                    return error_shown and L.error or L.grid
                 end),
+                animate = { border_color = theme.panel.control_duration },
                 children = {
-                    rect {
-                        width = L.field_width,
-                        height = L.cell,
-                        border_width = 1,
-                        border_color = computed({ failed, mantle.lock }, function(error_shown, lock)
-                            if lock and lock.unlocking then
-                                return L.success
-                            end
-                            return error_shown and L.error or L.grid
-                        end),
-                        animate = { border_color = theme.panel.control_duration },
-                        children = {
-                            -- Passwords stay in the native buffer: never attach `on_change` or `on_submit`.
-                            textfield {
-                                width = "fill",
-                                height = "fill",
-                                padding = { left = L.cell / 4, right = L.cell / 4 },
-                                font = theme.font.body,
-                                font_size = theme.font.lg,
-                                foreground = L.lavender,
-                                text_align = "center",
-                                mask_character = "■",
-                                masked = masked,
-                                secure_submit = { capability = "lock", action = "authenticate" },
-                                accessible_name = "Password",
-                            },
-                        },
-                    },
-                    -- Pond's orange cell submits like Enter.
-                    rect {
-                        width = L.cell,
-                        height = L.cell,
-                        background = L.orange,
-                        submits_secure = true,
-                        accessible_name = "Unlock",
-                        children = {
-                            image {
-                                source = icons.asset.lock_enter,
-                                width = L.enter_size,
-                                height = L.enter_size,
-                                align_h = "center",
-                                align_v = "center",
-                            },
-                        },
+                    -- Passwords stay in the native buffer: never attach `on_change` or `on_submit`.
+                    textfield {
+                        width = "fill",
+                        height = "fill",
+                        padding = { left = L.cell / 4, right = L.cell / 4 },
+                        font = theme.font.body,
+                        font_size = theme.font.lg,
+                        foreground = L.lavender,
+                        text_align = "center",
+                        mask_character = "■",
+                        masked = masked,
+                        secure_submit = { capability = "lock", action = "authenticate" },
+                        accessible_name = "Password",
                     },
                 },
             },
-            caps_word("LOCK", "start"),
+            -- Pond's orange cell submits like Enter.
+            rect {
+                width = L.cell,
+                height = L.cell,
+                background = L.orange,
+                submits_secure = true,
+                accessible_name = "Unlock",
+                children = {
+                    image {
+                        source = icons.asset.lock_enter,
+                        width = L.enter_size,
+                        height = L.enter_size,
+                        align_h = "center",
+                        align_v = "center",
+                    },
+                },
+            },
         },
     }
 end
@@ -405,7 +404,7 @@ local function content(output)
                 align_v = "center",
                 margin = { bottom = -2 * L.row_offset },
                 children = {
-                    serif(prompt_label, nil, { width = "fill", height = L.cell / 2, text_align = "center" }),
+                    serif(prompt_label, nil, { width = "fill", height = L.line, text_align = "center" }),
                     row {
                         width = "fill",
                         height = L.button,
@@ -414,13 +413,14 @@ local function content(output)
                             rect {
                                 width = "fill",
                                 height = "fill",
-                                children = { serif(date_label, nil, { align_h = "center", align_v = "center" }) },
+                                -- Pond nudges the date 19 px and the time 24 px left of their gaps' centres.
+                                children = { serif(date_label, nil, { align_h = "center", align_v = "center", translate = { x = -19, y = 0 } }) },
                             },
                             password_field(),
                             rect {
                                 width = "fill",
                                 height = "fill",
-                                children = { serif(time_label, nil, { align_h = "center", align_v = "center" }) },
+                                children = { serif(time_label, nil, { align_h = "center", align_v = "center", translate = { x = -24, y = 0 } }) },
                             },
                             -- The power menu's slot; the menu itself floats so Restart can unfold below.
                             rect { width = L.button },
@@ -430,9 +430,10 @@ local function content(output)
                         return line.text
                     end), status:map(function(line)
                         return line.color
-                    end), { width = "fill", height = L.cell / 2, text_align = "center" }),
+                    end), { width = "fill", height = L.line, text_align = "center" }),
                 },
             },
+            caps_row(),
             power_menu(output),
         },
     }
