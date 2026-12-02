@@ -30,7 +30,7 @@ end)
 
 return panel {
     id = "pond_sidebar",
-    namespace = "pond-sidebar",
+    namespace = "mantle-pond-sidebar",
     layer = "top",
     output = "all",
     anchor = { left = true, top = true, bottom = true },

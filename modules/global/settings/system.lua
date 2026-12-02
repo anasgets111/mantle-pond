@@ -1,6 +1,6 @@
 -- System (`settings/system/Panel.qml`): idle actions for the live power profile, the clock format,
--- updates, and a keybind cheat sheet page. `lib/idle.lua` holds the settings; Phase 5 wires the
--- daemon (`modules/global/idle.lua`) that acts on them.
+-- updates, and a keybind cheat sheet page. `lib/idle.lua` holds the settings; `modules/global/idle.lua`
+-- acts on them.
 local theme = require("config.theme")
 local util = require("lib.util")
 local store = require("lib.store")

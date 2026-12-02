@@ -26,6 +26,9 @@ local polkit = require("modules.global.polkit")
 local bluetooth_pairing = require("modules.global.bluetooth_pairing")
 local lock_screen = require("modules.global.lock")
 local modal_host = require("modules.global.modal_host")
+-- Not surfaces: battery side effects and the idle clock's actions.
+require("modules.global.power_events")
+require("modules.global.idle")
 
 return {
     wallpaper.desktop,

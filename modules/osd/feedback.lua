@@ -311,7 +311,7 @@ end
 
 M.surface = panel {
     id = "pond_feedback",
-    namespace = "pond-feedback",
+    namespace = "mantle-pond-feedback",
     -- One instance, on the output the compositor picks at each show.
     output = "active",
     layer = "overlay",

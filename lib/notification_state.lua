@@ -6,6 +6,7 @@ local util = require("lib.util")
 local store = require("lib.store")
 local disclosure = require("lib.disclosure")
 local ui_state = require("lib.ui_state")
+local idle = require("lib.idle")
 
 -- The Supervisor is silent until a tier is set.
 local SOUNDS = "/usr/share/sounds/freedesktop/stereo/"
@@ -33,9 +34,8 @@ end
 
 M.sharing = computed({ mantle.privacy, store.notifications_dnd_while_sharing }, screencast, false)
 
--- ponytail: fold `idle.blanked` into quiet gating once Phase 5 wires idle management.
-computed({ M.sharing, mantle.lock }, function(sharing, lock)
-    return sharing or (lock ~= nil and lock.active)
+computed({ M.sharing, idle.blanked, mantle.lock }, function(sharing, blanked, lock)
+    return sharing or blanked or (lock ~= nil and lock.active)
 end, false):on_change(function(quiet)
     mantle.notifications:set_quiet(quiet)
 end)

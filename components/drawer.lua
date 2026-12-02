@@ -278,7 +278,7 @@ function M.surface(opts)
     local on_pop = opts.on_pop or ui_state.pop_drawer_page
     return panel {
         id = "pond_" .. opts.kind .. "_drawer",
-        namespace = "pond-" .. opts.kind .. "-drawer",
+        namespace = "mantle-pond-" .. opts.kind .. "-drawer",
         layer = "top",
         output = "active",
         anchor = { top = true, bottom = true, left = true, right = true },

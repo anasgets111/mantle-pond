@@ -66,7 +66,7 @@ return panel {
     on_escape = escape,
     -- One instance, on the output the compositor picks at each show.
     output = "active",
-    namespace = "mantle-modal-host",
+    namespace = "mantle-pond-modal-host",
     layer = "top",
     anchor = { top = true, bottom = true, left = true, right = true },
     -- Over the sidebar's zone, so cards centre on the screen as Pond's do.

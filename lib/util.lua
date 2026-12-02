@@ -29,10 +29,13 @@ function util.lift(value, fn)
     return fn(value)
 end
 
--- `yes` must be truthy, matching Lua's `on and yes or no` idiom.
+-- `yes` when `value` is truthy, else `no`; either may be false.
 function util.choose(value, yes, no)
     return util.lift(value, function(on)
-        return on and yes or no
+        if on then
+            return yes
+        end
+        return no
     end)
 end
 

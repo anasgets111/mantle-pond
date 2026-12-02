@@ -39,6 +39,7 @@ return persistent_table {
         updates_aur = true,
         screen_recorder = { audio = "desktop", quality = "high", fps = 60, container = "mp4" },
         notifications_dnd_while_sharing = true,
+        -- `lib/idle.lua` fills it; its `enabled` (false unless set true) gates every blank, lock and suspend.
         idle = {},
         -- cliphist id -> first-seen Unix time; `_` marks the first listing (entries before it are "Earlier").
         clipboard_seen = {},

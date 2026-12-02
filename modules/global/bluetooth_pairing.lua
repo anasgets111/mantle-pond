@@ -127,7 +127,7 @@ local card = modal.card {
 
 return panel {
     id = "pond_bluetooth_pairing",
-    namespace = "pond-bluetooth-pairing",
+    namespace = "mantle-pond-bluetooth-pairing",
     -- One instance, on the output the compositor picks at each show.
     output = "active",
     layer = "overlay",

@@ -448,7 +448,7 @@ local shown = util.linger(open, theme.panel.open_duration)
 
 return panel {
     id = "pond_calendar_popup",
-    namespace = "pond-calendar",
+    namespace = "mantle-pond-calendar",
     layer = "overlay",
     output = "active",
     anchor = { top = true, bottom = true, left = true, right = true },

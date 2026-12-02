@@ -82,7 +82,7 @@ end)
 
 return panel {
     id = "pond_notification_toasts",
-    namespace = "pond-notification-toast",
+    namespace = "mantle-pond-notification-toast",
     layer = "overlay",
     output = "active",
     anchor = { left = true, top = true },

@@ -55,7 +55,7 @@ mantle.keyboard:on_change(function(current, previous)
 end)
 
 -- Charger edges, as text plus whether the card reads as charging. Low-battery warnings, the
--- brightness step and suspend belong to `power_events` (Phase 5), not this card.
+-- brightness step and suspend are `modules/global/power_events.lua`'s.
 M.charger = state("pond_osd_charger", { text = "", charging = false })
 local charger_tick = state("pond_osd_charger_tick", 0)
 M.charger_active = pulse(charger_tick, theme.feedback.charger_ms)

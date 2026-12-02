@@ -261,7 +261,7 @@ local shown = util.linger(open, theme.notifications.panel_duration)
 
 return panel {
     id = "pond_notification_center",
-    namespace = "pond-notification-center",
+    namespace = "mantle-pond-notification-center",
     layer = "overlay",
     output = "active",
     anchor = { top = true, bottom = true, left = true, right = true },

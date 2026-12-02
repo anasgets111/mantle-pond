@@ -425,7 +425,7 @@ local shown = util.linger(open, theme.panel.open_duration)
 
 return panel {
     id = "pond_battery_popup",
-    namespace = "pond-battery",
+    namespace = "mantle-pond-battery",
     layer = "overlay",
     output = "active",
     anchor = { top = true, bottom = true, left = true, right = true },

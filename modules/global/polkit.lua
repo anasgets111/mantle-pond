@@ -93,7 +93,7 @@ local card = modal.card {
 
 return panel {
     id = "pond_polkit",
-    namespace = "pond-polkit",
+    namespace = "mantle-pond-polkit",
     -- One instance, on the output the compositor picks at each show.
     output = "active",
     layer = "overlay",
