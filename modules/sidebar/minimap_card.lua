@@ -9,6 +9,22 @@ local card = require("components.card")
 
 local DRAG_THRESHOLD = 6
 
+-- Pond eases a collapsed row only once fully collapsed (`Map.qml:730-731`), so rows built while
+-- hidden snap into place on reveal.
+local collapsed_settled = computed({
+    ui_state.sidebar_expanded,
+    delay(ui_state.sidebar_expanded, theme.sidebar.collapse.swap + theme.sidebar.collapse.height.duration),
+}, function(exp, was)
+    return not exp and not was
+end)
+local switch_motion = { duration = theme.sidebar.workspace_switch_duration, easing = "out_cubic" }
+local pill_motion = collapsed_settled:map(function(on)
+    return on and { background = switch_motion, height = switch_motion } or { background = switch_motion }
+end)
+local number_motion = collapsed_settled:map(function(on)
+    return on and { opacity = switch_motion } or nil
+end)
+
 local function window_icon_glyph(win, size)
     if win.icon ~= "" then
         return icon {
@@ -377,14 +393,19 @@ local function collapsed_workspace_row(ws, output)
         return (ws.active or hovered) and palette.workspaceCollapsedActive or theme.transparent
     end)
 
+    -- Pond cap tops: 16 alone or over windows, 12 over dots (`Map.qml:715-824`).
+    local has_dots = not ws.active and #ws.windows > 0
     local body_children = {
         text {
+            id = "ws_num_" .. ws.id,
             content = num_text,
             font = theme.font.mono,
             font_size = theme.font.md,
+            line_height = 1.0,
             foreground = theme.color("sidebarForeground"),
             opacity = ws.active and 1 or 0.5,
             align_h = "center",
+            animate = number_motion,
         },
     }
 
@@ -396,10 +417,10 @@ local function collapsed_workspace_row(ws, output)
         body_children[#body_children + 1] = column {
             spacing = theme.workspace.collapsed_control_gap,
             align_h = "center",
-            margin = { top = 6 },
+            margin = { top = 10 },
             children = win_nodes,
         }
-    elseif not ws.active and #ws.windows > 0 then
+    elseif has_dots then
         local dots = {}
         local dot_count = math.min(4, #ws.windows)
         for i = 1, dot_count do
@@ -415,16 +436,20 @@ local function collapsed_workspace_row(ws, output)
         body_children[#body_children + 1] = row {
             spacing = 2,
             align_h = "center",
-            margin = { top = 4 },
+            margin = { top = 2 },
             children = dots,
         }
     end
 
     local parts = {
         rect {
+            id = "ws_pill_" .. ws.id,
             width = theme.sidebar.collapsed_width - 8,
-            min_height = 41,
-            padding = { top = 8, bottom = 8 },
+            height = (ws.active and #ws.windows > 0)
+                and theme.workspace.collapsed_header_height + #ws.windows * theme.workspace.collapsed_control_pitch
+                - theme.workspace.collapsed_control_gap + 4
+                or 41,
+            padding = { top = has_dots and 10 or 14 },
             radius = 12,
             align_h = "center",
             background = pill_bg,
@@ -433,14 +458,11 @@ local function collapsed_workspace_row(ws, output)
             on_click = function()
                 mantle.workspaces:focus(ws.id)
             end,
-            animate = {
-                background = { duration = theme.sidebar.workspace_switch_duration, easing = "out_cubic" },
-            },
+            clip = "box",
+            animate = pill_motion,
             children = {
                 column {
                     width = "fill",
-                    align_h = "center",
-                    align_v = "center",
                     children = body_children,
                 },
             },
@@ -451,7 +473,7 @@ local function collapsed_workspace_row(ws, output)
         parts[#parts + 1] = rect {
             width = 16,
             height = 1,
-            margin = { top = 4, bottom = 4 },
+            margin = { top = 3, bottom = 4 },
             align_h = "center",
             background = theme.color("sidebarDivider"),
         }
@@ -500,7 +522,10 @@ function M.card(output)
                 radius = theme.translucent:map(function(t)
                     return t and 12 or theme.sidebar.card_radius
                 end),
-                hoverable = false,
+                -- Rows sit above the card, so the layer's hover tints it, as does a window drag (`Map.qml:86-87`).
+                tinted = computed({ map_hover, minimap.is_dragging }, function(hovered, dragging)
+                    return hovered or dragging
+                end),
             },
             -- Interactive workspace rows + placeholder dot rows layered over the card.
             column {
@@ -546,7 +571,6 @@ function M.card(output)
         visible = ui_state.sidebar_shown:map(function(exp)
             return not exp
         end),
-        hoverable = false,
         child = list {
             direction = "vertical",
             width = "fill",

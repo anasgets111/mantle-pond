@@ -21,7 +21,7 @@ function M.divider()
 end
 
 ---@param content string|Bound
----@param width? number
+---@param width? Length
 function M.title(content, width)
     return text {
         content = content,
@@ -35,14 +35,16 @@ function M.title(content, width)
     }
 end
 
--- The 60px title row above every page's divider; `right` leaves room for the close button.
+-- The title row above every page's divider, centred on y 33.5 (`DeviceList.qml:29-38`); `right`
+-- leaves room for the close button, `height` 64 drops the divider to Pond's 63.5 (`wifi/Join.qml:6`).
 ---@param children Node[]
 ---@param right? number
-function M.header(children, right)
+---@param height? number Default `60`.
+function M.header(children, right, height)
     return row {
         width = "fill",
-        height = 60,
-        padding = { left = 20, right = right or 20 },
+        height = height or 60,
+        padding = { left = 20, right = right or 20, top = 7, bottom = (height or 60) - 60 },
         spacing = 8,
         align_v = "center",
         children = children,

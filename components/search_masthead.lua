@@ -6,6 +6,7 @@ local L = theme.launcher
 ---@class PondSearchMastheadOpts
 ---@field field table `textfield` properties past the shared look: id, focus_target, placeholder, callbacks.
 ---@field trailing Node Beside the field: a glyph or controls.
+---@field height? number Default `theme.launcher.search_height`.
 
 ---@param opts PondSearchMastheadOpts
 ---@return Node
@@ -30,7 +31,7 @@ return function(opts)
         children = {
             row {
                 width = "fill",
-                height = L.search_height,
+                height = opts.height or L.search_height,
                 padding = { left = L.inset, right = L.inset },
                 spacing = theme.dialog.gap,
                 children = { textfield(field), opts.trailing },

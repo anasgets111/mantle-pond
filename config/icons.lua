@@ -125,6 +125,7 @@ icons.asset = {
     key_space = svg("keys/space.svg"),
 
     -- Information
+    info_book = svg("information/book.svg"),
     info_arch = svg("information/arch.svg"),
     info_icons = svg("information/icons.svg"),
     info_pond = svg("information/pond.svg"),
@@ -244,5 +245,6 @@ icons.plus = "\u{F0415}"
 icons.clip_text = "\u{F09A8}"
 icons.clip_link = "\u{F0337}"
 icons.clip_image = "\u{F02E9}"
+icons.clip_filter = "\u{F0233}"
 
 return icons

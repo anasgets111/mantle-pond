@@ -12,6 +12,8 @@ local util = require("lib.util")
 ---@field radius? number Default `32`.
 ---@field show_outline? boolean Default `true`.
 ---@field show_close? boolean Default `true`.
+---@field shadow? boolean Default `true`; settings pages have none (`Modal.qml`).
+---@field body_top? number Title header height. Default `theme.modal.body_top`.
 ---@field close_label? string Default `"Close"`.
 ---@field on_close? fun()
 ---@field body Node|Node[] Modal body placed below the title header (or full card when `title` is omitted).
@@ -44,7 +46,7 @@ function M.card(opts)
     if opts.title then
         content_children[#content_children + 1] = rect {
             width = "fill",
-            height = theme.modal.body_top,
+            height = opts.body_top or theme.modal.body_top,
             padding = {
                 left = theme.modal.title_x,
                 top = theme.modal.title_y,
@@ -78,7 +80,7 @@ function M.card(opts)
         compositor_blur = theme.translucent,
         border_width = show_outline and theme.translucent:map(function(t) return t and 1 or 0 end) or 0,
         border_color = show_outline and theme.panel_border("modalBorder") or nil,
-        shadows = theme.front_shadows,
+        shadows = opts.shadow ~= false and theme.front_shadows or nil,
         -- Swallow clicks on card padding so they do not bubble to the outside-dismiss scrim.
         on_click = function() end,
         cursor = "default",

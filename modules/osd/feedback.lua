@@ -13,7 +13,6 @@ local slider = require("components.slider")
 
 local FB = theme.feedback
 local SIDEBAR = theme.sidebar
-local FADE = theme.panel.control_duration
 -- XKB caps a keymap at four layout groups.
 local MAX_LAYOUTS = 4
 
@@ -51,21 +50,9 @@ local function inline_when(active, output)
     return inline_cache[key]
 end
 
--- Fades a card in and out; `visible` lingers through the fade.
-local fade_cache = {}
-local function fading(shown)
-    local key = tostring(shown)
-    fade_cache[key] = fade_cache[key] or {
-        visible = util.linger(shown, FADE),
-        opacity = util.choose(shown, 1, 0),
-        animate = { opacity = { duration = FADE, easing = "out_cubic" } },
-    }
-    return fade_cache[key]
-end
-
 ---@param opts { shown: Signal<boolean>, float: boolean, radius?: number, height?: number, align_h?: Align, children: Node[] }
+-- Shown and hidden at once, as Pond's `LazyLoader` windows (`BrightnessFeedback.qml:15,65`).
 local function feedback_card(opts)
-    local fade = fading(opts.shown)
     return card {
         width = SIDEBAR.expanded_width,
         height = opts.height,
@@ -74,9 +61,7 @@ local function feedback_card(opts)
         classic_color = theme.color("surface"),
         hoverable = false,
         shadows = opts.float and theme.control_shadows or nil,
-        visible = fade.visible,
-        opacity = fade.opacity,
-        animate = fade.animate,
+        visible = opts.shown,
         children = opts.children,
     }
 end
@@ -236,16 +221,14 @@ local function keyboard_card(shown, float)
 end
 
 local charger = osd_state.charger
-local charger_fade = fading(osd_state.charger_active)
 local charger_card = rect {
-    visible = charger_fade.visible,
-    opacity = charger_fade.opacity,
+    visible = osd_state.charger_active,
     animate = {
-        opacity = charger_fade.animate.opacity,
         margin = { duration = SIDEBAR.workspace_switch_duration, easing = "out_cubic" },
     },
-    height = FB.charger_height,
-    radius = FB.charger_radius,
+    -- Flatter over a fullscreen window (`battery/Notification.qml:37,47`).
+    height = util.choose(fullscreen, 32, FB.charger_height),
+    radius = util.choose(fullscreen, 4, FB.charger_radius),
     padding = { left = FB.charger_padding, right = FB.charger_padding },
     shadows = theme.control_shadows,
     background = charger:map(function(entry)
@@ -321,7 +304,7 @@ M.surface = panel {
     width = "fill",
     height = "fill",
     keyboard_interactivity = "none",
-    visible = util.linger(any, FADE),
+    visible = any,
     child = rect {
         width = "fill",
         height = "fill",

@@ -81,13 +81,13 @@ local panel_geo = geometry("pond_nc_panel")
 local list_geo = geometry("pond_nc_list")
 local list_scroll = scroll("pond_notif_center_scroll")
 
--- Centred on the clicked sidebar card, clamped to the screen, pinned at the top once full
+-- Centred on the sidebar's notifications row, clamped to the screen, pinned at the top once full
 -- height (`CenterWindow.qml:124-128`).
-local card_margin = computed({ ui_state.popup_anchor, screen_geo, panel_geo }, function(anchor, screen, panel)
+local card_margin = computed({ geometry("pond_notif_anchor"), screen_geo, panel_geo }, function(anchor, screen, panel)
     local margin = theme.sidebar.outer_margin
     local h = panel and panel.height or 0
     local top = margin
-    if h < MAX_HEIGHT and anchor then
+    if h < MAX_HEIGHT and anchor and anchor.height > 0 then
         top = math.max(margin, anchor.y + anchor.height / 2 - h / 2)
         if screen and screen.height > 0 then
             top = math.max(margin, math.min(top, screen.height - margin - h))

@@ -116,6 +116,10 @@ return function(output)
         end),
         align_v = "center",
         spacing = 8,
+        -- The notification centre centres on this row, whatever opened it (`Sidebar.qml:23`).
+        -- ponytail: one name for every output's sidebar, so the last laid out wins; per-output
+        -- names once the `output = "active"` centre can tell which output it is on.
+        geometry = geometry("pond_notif_anchor"),
         cursor = is_empty:map(function(empty)
             return empty and "default" or "pointer"
         end),
@@ -132,7 +136,7 @@ return function(output)
             -- Bell + label/count.
             row {
                 spacing = is_empty:map(function(empty)
-                    return empty and 8 or 3
+                    return empty and 8 or 2
                 end),
                 align_v = "center",
                 opacity = computed({ preview_shown, summary_model }, function(inline, model)
@@ -154,6 +158,8 @@ return function(output)
                         visible = computed({ is_empty, expanded }, function(empty, exp)
                             return (not empty) or exp
                         end),
+                        min_width = 14,
+                        text_align = "center",
                         font = theme.font.body,
                         font_size = theme.font.md,
                         font_weight = 500,
@@ -183,7 +189,7 @@ return function(output)
                     },
                     list {
                         direction = "horizontal",
-                        spacing = 6,
+                        spacing = 8,
                         align_v = "center",
                         items = recent_apps_list,
                         key = function(item)

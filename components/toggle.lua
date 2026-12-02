@@ -14,6 +14,7 @@ local DURATION = 200
 ---@field checked boolean|Signal<boolean>
 ---@field busy? boolean|Signal<boolean>
 ---@field disabled? boolean|Signal<boolean>
+---@field track_alpha? number Default the palette's `drawerToggleAlpha`; `Toggle.qml`'s own default is 0.06.
 ---@field on_toggle fun(checked: boolean)
 ---@field accessible_name? string|Bound
 ---@field align_h? Align|Bound
@@ -41,7 +42,7 @@ return function(opts)
         toggle_hover,
         disabled,
     }, function(palette, hovered, is_disabled)
-        local base_alpha = palette.drawerToggleAlpha or 0.06
+        local base_alpha = opts.track_alpha or palette.drawerToggleAlpha or 0.06
         local alpha = base_alpha + ((hovered and not is_disabled) and 0.06 or 0)
         return theme.rgba_hex(1, 1, 1, alpha)
     end)

@@ -1,6 +1,6 @@
--- Pond stacked Audio drawer (`audio/{Panel,Devices,DeviceRow,Mixer}.qml`)
--- backed by `mantle.audio`, `mantle.audio_levels`, and `lib/audio.lua`:
--- Root page: Output & Input sliders + live peak meters + app mixer -> Devices push page.
+-- Pond stacked Audio drawer (`audio/{Panel,Devices,DeviceRow,Mixer,MixerChannel}.qml`) backed by
+-- `mantle.audio` and `lib/audio.lua`: root page Devices (Output / Input tabs, one slider, radio
+-- device list) -> pushed Mixer (Master slider + four vertical app faders per page).
 local theme = require("config.theme")
 local icons = require("config.icons")
 local util = require("lib.util")
@@ -12,34 +12,11 @@ local slider = require("components.slider")
 local icon_button = require("components.icon_button")
 
 local KIND = "audio"
+local P = theme.panel
 local open = ui_state.drawer_showing(KIND)
 local stack = ui_state.drawer_stack_for(KIND)
 local devices_tab = disclosure.state("pond_audio_devices_tab", "output")
-
--- Run PipeWire peak meters only while the Audio drawer is open.
-local metered_key = computed({ open, mantle.audio }, function(is_open, audio)
-    if not is_open or not audio then
-        return ""
-    end
-    local ids = {}
-    for _, direction in ipairs(audio_lib.DIRECTIONS) do
-        local dev = audio_lib.active_device(audio[direction.devices])
-        if dev then
-            ids[#ids + 1] = dev.id
-        end
-    end
-    return table.concat(ids, ",")
-end, "")
-
-local function apply_meters(key)
-    local ids = {}
-    for id in key:gmatch("%d+") do
-        ids[#ids + 1] = tonumber(id)
-    end
-    mantle.audio:set_level_meters(ids)
-end
-metered_key:on_change(apply_meters)
-apply_meters(metered_key:get())
+local mixer_page = disclosure.state("pond_audio_mixer_page", 0)
 
 -- When switching an inactive card profile (e.g. HDMI or BT A2DP), make its new device default once.
 local pending_switch, pending_timer
@@ -83,401 +60,54 @@ local function active_device(audio, devices_key)
     return audio_lib.active_device(audio and audio[devices_key])
 end
 
-local function peak_bar(devices_key, is_muted)
-    local peak_width = computed({ mantle.audio_levels, mantle.audio }, function(levels, audio)
-        local dev = active_device(audio, devices_key)
-        local id = dev and dev.id
-        local entry = id and levels and util.find(levels.levels or {}, function(lvl)
-            return lvl.id == id
-        end) or nil
-        local pct = math.max(0, math.min(100, math.floor((entry and entry.peak or 0) + 0.5)))
-        return string.format("%d%%", pct)
-    end, "0%")
-
-    return rect {
-        width = "fill",
-        height = 3,
-        radius = 1.5,
-        background = theme.surface_track,
-        children = {
-            rect {
-                width = peak_width,
-                height = "fill",
-                radius = 1.5,
-                background = computed({ is_muted, theme.current }, function(muted, palette)
-                    return muted and theme.slider_muted_track or palette.accent
-                end),
-                animate = { width = 66 },
-            },
-        },
-    }
-end
-
--- Compact Output or Input control block on the root Mixer page.
-local function channel_block(opts)
-    local devices_key = opts.is_input and "sources" or "sinks"
-    local tab_name = opts.is_input and "input" or "output"
-
-    local is_muted = mantle.audio:map(function(audio)
-        local dev = active_device(audio, devices_key)
-        return dev ~= nil and dev.muted == true
-    end, false)
-
-    local device_label = mantle.audio:map(function(audio)
-        return audio_lib.device_name(active_device(audio, devices_key)) or (opts.is_input and "No input" or "No output")
-    end, opts.is_input and "No input" or "No output")
-
-    local label_hover = hover("pond_audio_pick_" .. tab_name)
-
-    local block_children = {
-        row {
-            width = "fill",
-            height = 24,
-            spacing = 6,
-            align_v = "center",
-            children = {
-                text {
-                    content = opts.title,
-                    font = theme.font.body,
-                    font_size = theme.font.md,
-                    font_weight = 500,
-                    foreground = theme.color("text"),
-                    align_v = "center",
-                },
-                -- Clicking the active device name pushes straight to the Devices page for this tab.
-                row {
-                    width = "fill",
-                    height = 24,
-                    radius = 6,
-                    padding = { left = 6, right = 6 },
-                    spacing = 4,
-                    align_v = "center",
-                    hover = label_hover,
-                    background = computed({ theme.current, label_hover }, function(palette, hovered)
-                        return hovered and palette.drawerRowHover or theme.transparent
-                    end),
-                    animate = { background = { duration = theme.panel.control_duration, easing = "out_cubic" } },
-                    accessible_name = "Choose " .. opts.title .. " device",
-                    on_click = function()
-                        devices_tab:set(tab_name)
-                        ui_state.push_drawer_page("devices", { tab = tab_name })
-                    end,
-                    children = {
-                        text {
-                            content = device_label,
-                            width = "fill",
-                            elide = "end",
-                            text_align = "end",
-                            font = theme.font.body,
-                            font_size = theme.font.sm,
-                            font_weight = 400,
-                            foreground = theme.color("text"),
-                            opacity = 0.65,
-                            align_v = "center",
-                        },
-                        image {
-                            source = icons.asset.appearance_chevron,
-                            width = 12,
-                            height = 12,
-                            fit = "contain",
-                            rotate = -90,
-                            opacity = 0.55,
-                            align_v = "center",
-                        },
-                    },
-                },
-                icon_button {
-                    id = "audio_mute_" .. tab_name,
-                    width = 26,
-                    height = 26,
-                    radius = 8,
-                    icon = not opts.is_input and is_muted:map(function(muted)
-                        return muted and icons.asset.volume_mute or icons.asset.sound
-                    end) or nil,
-                    glyph = opts.is_input and is_muted:map(function(muted)
-                        return muted and icons.mic_muted or icons.mic
-                    end) or nil,
-                    icon_size = 13,
-                    resting_opacity = 0.75,
-                    accessible_name = "Toggle " .. opts.title .. " mute",
-                    on_click = function()
-                        local dev = active_device(mantle.audio:get(), devices_key)
-                        if dev then
-                            mantle.audio:toggle_mute(dev.id)
-                        end
-                    end,
-                },
-            },
-        },
-        slider {
-            name = "pond_audio_" .. tab_name,
-            signal = mantle.audio,
-            read = function(audio)
-                local dev = active_device(audio, devices_key)
-                return dev and dev.volume and math.min(100, dev.volume) or nil
-            end,
-            on_commit = function(vol)
-                local dev = active_device(mantle.audio:get(), devices_key)
-                if dev then
-                    mantle.audio:set_volume(dev.id, vol)
-                end
-            end,
-            max = 100,
-            steps = 100,
-            muted = is_muted,
-            variant = "drawer",
-            width = theme.panel.field_width,
-            accessible_name = opts.title .. " volume",
-        },
-        peak_bar(devices_key, is_muted),
-    }
-
-    if opts.note then
-        block_children[#block_children + 1] = text {
-            content = opts.note,
-            visible = opts.note:map(function(s) return s ~= "" end),
-            width = "fill",
-            elide = "end",
-            font = theme.font.body,
-            font_size = theme.font.xs,
-            foreground = theme.color("text"),
-            opacity = 0.55,
-        }
-    end
-
-    return column {
-        width = "fill",
-        padding = { left = 20, right = 20 },
-        spacing = 4,
-        children = block_children,
-    }
-end
-
--- App stream rows (speech-dispatcher's idle `sd_*` outputs filtered out, as in `mantle/`).
-local app_streams = mantle.audio:map(function(audio)
-    local out = {}
-    for _, app in ipairs((audio and audio.apps) or {}) do
-        if not (app.binary or ""):match("^sd_") then
-            -- Exclude live volume/mute from the keyed entry so dragging a slider never rebuilds rows.
-            out[#out + 1] = {
-                id = app.id,
-                key = "app_" .. tostring(app.id),
-                name = app.name or app.process_name or app.binary or "Application",
-                binary = app.binary,
-                process_name = app.process_name,
-                icon = app.icon,
-                recording = app.recording == true,
-            }
-        end
-    end
-    return out
-end, {})
-
-local function app_stream_row(item)
-    local app_id = item.id
-    local app_meta = mantle.applications:map(function(apps)
-        local entry = util.app_entry(apps, item.binary)
-            or util.app_entry(apps, item.process_name)
-            or util.app_entry(apps, item.name)
-        return {
-            name = (entry and entry.name) or item.name,
-            icon = (entry and entry.icon) or item.icon or "",
-        }
-    end, { name = item.name, icon = item.icon or "" })
-
-    local is_muted = mantle.audio:map(function(audio)
-        local stream = util.find(audio.apps or {}, function(s) return s.id == app_id end)
-        return stream ~= nil and stream.muted == true
-    end, false)
-
-    local leading = app_meta:map(function(meta)
-        if meta.icon ~= "" then
-            return {
-                icon {
-                    name = meta.icon,
-                    size = 16,
-                    align_v = "center",
-                },
-            }
-        end
-        return {
-            text {
-                content = item.recording and icons.mic or icons.music_note,
-                font_size = 14,
-                foreground = theme.color("text"),
-                opacity = 0.7,
-                align_v = "center",
-            },
-        }
+local function text_alpha(alpha)
+    return theme.current:map(function(palette)
+        return theme.with_opacity(palette.text, alpha)
     end)
+end
 
-    return column {
-        width = theme.panel.field_width,
-        spacing = 2,
-        children = {
-            row {
-                width = "fill",
-                height = 22,
-                spacing = 8,
-                align_v = "center",
-                children = {
-                    rect {
-                        width = 16,
-                        height = 16,
-                        align_v = "center",
-                        children = leading,
-                    },
-                    text {
-                        content = app_meta:map(function(meta) return meta.name end),
-                        width = "fill",
-                        elide = "end",
-                        font = theme.font.body,
-                        font_size = theme.font.sm,
-                        font_weight = 500,
-                        foreground = theme.color("text"),
-                        align_v = "center",
-                    },
-                    icon_button {
-                        id = "audio_app_mute_" .. tostring(app_id),
-                        width = 22,
-                        height = 22,
-                        radius = 6,
-                        icon = is_muted:map(function(muted)
-                            return muted and icons.asset.volume_mute or icons.asset.sound
-                        end),
-                        icon_size = 12,
-                        resting_opacity = 0.65,
-                        accessible_name = "Mute " .. item.name,
-                        on_click = function()
-                            mantle.audio:set_app_muted(app_id, not is_muted:get())
-                        end,
-                    },
-                },
-            },
-            slider {
-                name = "pond_audio_app_" .. tostring(app_id),
-                signal = mantle.audio,
-                read = function(audio)
-                    local stream = util.find(audio.apps or {}, function(s) return s.id == app_id end)
-                    return stream and stream.volume and math.min(100, stream.volume) or nil
-                end,
-                on_commit = function(vol)
-                    mantle.audio:set_app_volume(app_id, vol)
-                end,
-                max = 100,
-                steps = 100,
-                muted = is_muted,
-                variant = "drawer",
-                width = theme.panel.field_width,
-                accessible_name = item.name .. " volume",
-            },
-        },
+-- Places a child at Pond's absolute `x`/`y` inside a stacking `rect`.
+local function at(x, y, node)
+    node.align_h = "start"
+    node.align_v = "start"
+    node.margin = { left = x, top = y }
+    return node
+end
+
+local function divider(y)
+    return at(20, y, rect { width = P.field_width, height = 1, background = theme.color("outline") })
+end
+
+local function master_slider(name, devices_key, muted)
+    return slider {
+        name = name,
+        signal = mantle.audio,
+        read = function(audio)
+            local dev = active_device(audio, devices_key)
+            return dev and dev.volume and math.min(100, dev.volume) or nil
+        end,
+        on_commit = function(vol)
+            local dev = active_device(mantle.audio:get(), devices_key)
+            if dev then
+                mantle.audio:set_volume(dev.id, vol)
+            end
+        end,
+        max = 100,
+        steps = 100,
+        muted = muted,
+        variant = "drawer",
+        width = P.field_width,
+        accessible_name = "Volume",
     }
 end
 
--- Page 1 (root): Output + Input sliders with peak meters + App Mixer -> Devices button.
-local function build_mixer_page()
-    local mic_note = mantle.privacy:map(function(privacy)
-        return audio_lib.used_by(privacy.microphone_users) or ""
-    end, "")
-
-    local has_apps = app_streams:map(function(items)
-        return #items > 0
-    end)
-
-    return column {
-        width = theme.panel.width,
-        children = {
-            drawer.header({
-                drawer.title("Audio"),
-                rect { width = "fill" },
-                icon_button {
-                    id = "audio_open_devices",
-                    width = 32,
-                    height = 32,
-                    radius = 10,
-                    icon = icons.asset.audio_mixer,
-                    icon_width = 18,
-                    icon_height = 17,
-                    rotate = -90,
-                    resting_opacity = 0.7,
-                    accessible_name = "Audio devices",
-                    on_click = function()
-                        ui_state.push_drawer_page("devices", { tab = devices_tab:get() })
-                    end,
-                },
-            }, 18),
-            drawer.divider(),
-            column {
-                width = "fill",
-                padding = { top = 12, bottom = 14 },
-                spacing = 12,
-                children = {
-                    channel_block { title = "Output", is_input = false },
-                    channel_block { title = "Input", is_input = true, note = mic_note },
-                },
-            },
-            drawer.divider(),
-            column {
-                width = "fill",
-                padding = { left = 20, right = 20, top = 10, bottom = 14 },
-                spacing = 8,
-                children = {
-                    row {
-                        width = "fill",
-                        align_v = "center",
-                        children = {
-                            text {
-                                content = "Applications",
-                                font = theme.font.body,
-                                font_size = theme.font.sm,
-                                font_weight = 500,
-                                foreground = theme.color("text"),
-                                opacity = 0.65,
-                            },
-                            rect { width = "fill" },
-                            text {
-                                content = app_streams:map(function(items)
-                                    return #items > 0 and tostring(#items) or ""
-                                end),
-                                font = theme.font.body,
-                                font_size = theme.font.xs,
-                                foreground = theme.color("text"),
-                                opacity = 0.45,
-                            },
-                        },
-                    },
-                    list {
-                        width = theme.panel.field_width,
-                        max_height = 168,
-                        visible = has_apps,
-                        spacing = 10,
-                        scroll = scroll("pond_audio_apps_scroll"),
-                        items = app_streams,
-                        key = function(item) return item.key end,
-                        each = app_stream_row,
-                    },
-                    text {
-                        content = "No active app streams",
-                        visible = has_apps:map(function(has) return not has end),
-                        font = theme.font.body,
-                        font_size = theme.font.sm,
-                        foreground = theme.color("text"),
-                        opacity = 0.45,
-                    },
-                },
-            },
-        },
-    }
-end
-
--- Page 2 (pushed): Pond `audio/Devices.qml` (Output / Input serif tabs + slider + radio device rows).
+-- Root page: `audio/Devices.qml`.
 local function build_devices_page()
-    local function tab_button(tab_id, label)
+    local function tab_button(tab_id, label, x, width, label_x)
         local tab_hover = hover("pond_audio_tab_" .. tab_id)
-        return rect {
+        return at(x, 12, rect {
+            width = width,
             height = 40,
-            padding = { left = 4, right = 12 },
             hover = tab_hover,
             cursor = "pointer",
             accessible_name = label .. " devices",
@@ -487,6 +117,7 @@ local function build_devices_page()
             children = {
                 text {
                     content = label,
+                    margin = { left = label_x },
                     font = theme.font.title,
                     font_size = theme.font.heading,
                     font_weight = 400,
@@ -495,16 +126,11 @@ local function build_devices_page()
                         return active == tab_id and 1 or (hovered and 0.6 or 0.3)
                     end),
                     align_v = "center",
-                    animate = { opacity = { duration = theme.panel.control_duration, easing = "out_cubic" } },
+                    animate = { opacity = { duration = P.control_duration, easing = "out_cubic" } },
                 },
             },
-        }
+        })
     end
-
-    local tab_muted = computed({ devices_tab, mantle.audio }, function(tab, audio)
-        local dev = active_device(audio, tab == "input" and "sources" or "sinks")
-        return dev ~= nil and dev.muted == true
-    end, false)
 
     local device_items = computed({ devices_tab, mantle.audio }, function(tab, audio)
         if not audio then
@@ -541,16 +167,16 @@ local function build_devices_page()
     local function device_row(item)
         local row_hover = hover("pond_audio_dev_" .. item.key)
         return row {
-            width = theme.panel.row_width,
-            height = theme.panel.audio_row_height,
-            radius = theme.panel.row_radius,
+            width = P.row_width,
+            height = P.audio_row_height,
+            radius = P.row_radius,
             padding = { left = 12, right = 12 },
             spacing = 8,
             hover = row_hover,
             background = computed({ theme.current, row_hover }, function(palette, hovered)
                 return hovered and palette.drawerRowHover or theme.transparent
             end),
-            animate = { background = { duration = theme.panel.control_duration, easing = "out_cubic" } },
+            animate = { background = { duration = P.control_duration, easing = "out_cubic" } },
             accessible_name = item.title,
             on_click = function()
                 if item.kind == "device" then
@@ -598,23 +224,34 @@ local function build_devices_page()
         }
     end
 
-    return column {
-        width = theme.panel.width,
+    -- `114 + rows * audioRowHeight`, one to four rows (`Devices.qml:17-18,31`).
+    local page_height = device_items:map(function(items)
+        return 114 + math.max(1, math.min(4, #items)) * P.audio_row_height
+    end)
+    local scroller = scroll("pond_audio_devices_scroll")
+
+    return rect {
+        width = P.width,
+        height = page_height,
         children = {
-            row {
-                width = "fill",
-                height = 52,
-                padding = { left = 16, right = 48, top = 8 },
-                spacing = 4,
-                align_v = "center",
-                children = {
-                    tab_button("output", "Output"),
-                    tab_button("input", "Input"),
-                },
-            },
-            rect {
-                width = "fill",
-                padding = { left = 20, right = 20, bottom = 10 },
+            tab_button("output", "Output", 16, 75, 3.5),
+            tab_button("input", "Input", 91, 65, 5.5),
+            at(264, 18, icon_button {
+                id = "audio_open_mixer",
+                width = 32,
+                height = 32,
+                radius = 10,
+                icon = icons.asset.audio_mixer,
+                icon_width = 18,
+                icon_height = 17,
+                rotate = -90,
+                resting_opacity = 0.7,
+                accessible_name = "Mixer",
+                on_click = function()
+                    ui_state.push_drawer_page("mixer", {})
+                end,
+            }),
+            at(20, 55, rect {
                 children = {
                     slider {
                         name = "pond_audio_devices_vol",
@@ -635,41 +272,357 @@ local function build_devices_page()
                         end,
                         max = 100,
                         steps = 100,
-                        muted = tab_muted,
+                        -- Only the output shows muted (`Devices.qml:93`).
+                        muted = computed({ devices_tab, mantle.audio }, function(tab, audio)
+                            local dev = tab == "output" and active_device(audio, "sinks")
+                            return dev and dev.muted == true or false
+                        end, false),
                         variant = "drawer",
-                        width = theme.panel.field_width,
+                        width = P.field_width,
                         accessible_name = "Device volume",
                     },
                 },
-            },
-            drawer.divider(),
-            column {
+            }),
+            divider(97),
+            at(8, 98, list {
+                width = P.row_width,
+                height = page_height:map(function(h) return h - 98 end),
+                padding = { top = 8, bottom = 8 },
+                scroll = scroller,
+                items = device_items,
+                key = function(item) return item.key end,
+                each = device_row,
+            }),
+            at(20, 114, text {
+                content = devices_tab:map(function(tab)
+                    return tab == "input" and "No input devices" or "No output devices"
+                end),
+                visible = device_items:map(function(items) return #items == 0 end),
+                height = 24,
+                font = theme.font.body,
+                font_size = theme.font.md,
+                font_weight = 500,
+                foreground = theme.color("text"),
+                opacity = 0.5,
+            }),
+            at(0, 98, rect {
                 width = "fill",
-                padding = { left = 8, right = 8, top = 8, bottom = 8 },
+                height = 16,
+                hittable = false,
+                background = theme.scroll_shade,
+                opacity = scroller:map(function(offset) return offset > 0.5 and 1 or 0 end),
+                animate = { opacity = { duration = P.control_duration, easing = "out_cubic" } },
+            }),
+        },
+    }
+end
+
+-- Playback streams grouped by app name, newest first (`audio/State.qml:32-47`).
+local app_groups = mantle.audio:map(function(audio)
+    local streams = {}
+    for _, stream in ipairs(audio.apps or {}) do
+        if not stream.recording and not (stream.binary or ""):match("^sd_") then
+            streams[#streams + 1] = stream
+        end
+    end
+    table.sort(streams, function(a, b) return a.id > b.id end)
+    local groups, by_name = {}, {}
+    for _, stream in ipairs(streams) do
+        local name = stream.name or stream.process_name or stream.binary or "Application"
+        local group = by_name[name]
+        if not group then
+            group = { name = name, binary = stream.binary, process_name = stream.process_name, icon = stream.icon, streams = {} }
+            by_name[name] = group
+            groups[#groups + 1] = group
+        end
+        group.streams[#group.streams + 1] = stream
+    end
+    return groups
+end, {})
+
+local page_count = app_groups:map(function(groups)
+    return math.max(1, math.ceil(#groups / 4))
+end)
+
+local function column_x(index)
+    return math.floor(37 + index * (P.width - 74) / 3 + 0.5)
+end
+
+-- Fader geometry (`MixerChannel.qml`): 0-200 % over a 180 px track padded 13 px, 100 % at y 114.
+local FADER_TOP, FADER_PAD, FADER_SPAN = 24, 13, 154
+
+local function handle_y(volume)
+    return FADER_TOP + FADER_PAD + (1 - volume / 200) * FADER_SPAN
+end
+
+-- One of four fixed slots on the current page; state is per slot, never per stream id.
+local function mixer_channel(slot)
+    local app = computed({ app_groups, mixer_page }, function(groups, page)
+        return groups[page * 4 + slot + 1]
+    end)
+    local has_app = app:map(function(group) return group ~= nil end)
+    local pending = state("pond_audio_fader_" .. slot, -1)
+    local release_timer
+
+    local volume = computed({ app, pending }, function(group, held)
+        if held >= 0 then
+            return held
+        end
+        local first = group and group.streams[1]
+        return math.max(0, math.min(200, first and first.volume or 100))
+    end, 100)
+    local center = volume:map(handle_y)
+    local offset = volume:map(function(v) return math.floor(v + 0.5) - 100 end)
+
+    -- ponytail: `set_app_volume` clamps to 0-100 %, so the upper half of Pond's 0-200 % fader is
+    -- unreachable. Upgrade when the engine allows stream boost.
+    local function commit(value)
+        local group = app:get()
+        if not group then
+            return
+        end
+        for _, stream in ipairs(group.streams) do
+            if stream.muted then
+                mantle.audio:set_app_muted(stream.id, false)
+            end
+            mantle.audio:set_app_volume(stream.id, math.min(100, value))
+        end
+    end
+
+    -- ponytail: Pond lights the dot from a per-stream peak meter; `set_level_meters` takes only
+    -- device ids, so a stream linked to a device counts as live. Upgrade with per-stream meters.
+    local live = app:map(function(group)
+        return group ~= nil and util.find(group.streams, function(s) return s.target ~= nil end) ~= nil
+    end)
+
+    local meta = computed({ app, mantle.applications }, function(group, apps)
+        if not group then
+            return { icon = "" }
+        end
+        local entry = util.app_entry(apps, group.binary)
+            or util.app_entry(apps, group.process_name)
+            or util.app_entry(apps, group.name)
+        return { icon = (entry and entry.icon) or group.icon or "" }
+    end, { icon = "" })
+
+    local faint = text_alpha(0.2)
+    return at(column_x(slot) - 13, 112, rect {
+        width = 26,
+        height = 236,
+        children = {
+            -- Live dot.
+            at(7, 0, rect {
+                width = 12,
+                height = 12,
+                radius = 6,
+                background = live:map(function(on) return on and theme.battery_charging or theme.transparent end),
+                border_width = live:map(function(on) return on and 0 or 1 end),
+                border_color = faint,
+            }),
+            -- Track outline.
+            at(7, 24, rect { width = 12, height = 180, radius = 6, border_width = 1, border_color = faint }),
+            -- Fill from 100 % to the handle.
+            rect {
+                visible = has_app,
+                width = 8,
+                align_h = "start",
+                align_v = "start",
+                margin = center:map(function(cy) return { left = 9, top = math.min(114, cy) } end),
+                height = center:map(function(cy) return math.abs(cy - 114) end),
+                background = theme.current:map(function(palette)
+                    return theme.with_opacity(palette.sliderFill, 0.5)
+                end),
+            },
+            -- Drag area (`T.Slider`, 26 x 180 at y 24).
+            at(0, FADER_TOP, rect {
+                visible = has_app,
+                width = 26,
+                height = 180,
+                cursor = "pointer",
+                accessible_name = app:map(function(group) return group and group.name .. " volume" or "" end),
+                on_drag = function(_, pointer, phase)
+                    local value = (1 - (pointer.y - FADER_PAD) / FADER_SPAN) * 200
+                    value = math.floor(math.max(0, math.min(100, value)) + 0.5)
+                    if release_timer then
+                        release_timer:cancel()
+                        release_timer = nil
+                    end
+                    pending:set(value)
+                    commit(value)
+                    if phase == "end" then
+                        release_timer = timer(1000, function()
+                            release_timer = nil
+                            pending:set(-1)
+                        end)
+                    end
+                end,
+            }),
+            -- Handle with the offset from 100 % inside and its sign beside it.
+            rect {
+                visible = has_app,
+                width = 26,
+                height = 26,
+                radius = 13,
+                align_h = "start",
+                align_v = "start",
+                hittable = false,
+                translate = center:map(function(cy) return { x = 0, y = cy - 13 } end),
+                background = theme.color("sliderFill"),
+                border_width = 1,
+                border_color = theme.color("border"),
                 children = {
-                    list {
-                        width = theme.panel.row_width,
-                        max_height = 200,
-                        scroll = scroll("pond_audio_devices_scroll"),
-                        items = device_items,
-                        key = function(item) return item.key end,
-                        each = device_row,
-                    },
                     text {
-                        content = devices_tab:map(function(tab)
-                            return tab == "input" and "No input devices" or "No output devices"
-                        end),
-                        visible = device_items:map(function(items) return #items == 0 end),
-                        margin = { left = 12, top = 8, bottom = 8 },
+                        content = offset:map(function(o) return tostring(math.abs(o)) end),
+                        visible = offset:map(function(o) return o ~= 0 end),
+                        margin = { top = 1 },
                         font = theme.font.body,
                         font_size = theme.font.md,
                         font_weight = 500,
-                        foreground = theme.color("text"),
-                        opacity = 0.5,
+                        foreground = theme.color("surface"),
+                        align_h = "center",
+                        align_v = "center",
                     },
                 },
             },
+            rect {
+                visible = computed({ has_app, offset }, function(on, o) return on and o ~= 0 end),
+                width = 26,
+                height = 26,
+                align_h = "start",
+                align_v = "start",
+                hittable = false,
+                translate = center:map(function(cy) return { x = -30, y = cy - 13 } end),
+                children = {
+                    text {
+                        content = offset:map(function(o) return o > 0 and "+" or "-" end),
+                        font = theme.font.body,
+                        font_size = theme.font.label,
+                        font_weight = 500,
+                        foreground = theme.color("text"),
+                        align_h = "end",
+                        align_v = "center",
+                    },
+                },
+            },
+            -- App icon, or an empty ring for a free slot.
+            at(3, 216, rect {
+                width = 20,
+                height = 20,
+                radius = 10,
+                border_width = has_app:map(function(on) return on and 0 or 1 end),
+                border_color = faint,
+                children = meta:map(function(m)
+                    return m.icon ~= "" and { icon { name = m.icon, size = 20 } } or {}
+                end),
+            }),
         },
+    })
+end
+
+-- Pushed page: `audio/Mixer.qml`.
+local function build_mixer_page()
+    local output_muted = mantle.audio:map(function(audio)
+        local dev = active_device(audio, "sinks")
+        return dev ~= nil and dev.muted == true
+    end, false)
+    local paged = page_count:map(function(count) return count > 1 end)
+    local faint = text_alpha(0.1)
+
+    local children = {
+        -- "Master" at y 16.5, centred where the drawer header centres a y 19.5 title, 3 px higher.
+        at(20, 0, rect { height = 61, children = { drawer.title("Master") } }),
+        at(20, 48, rect { children = { master_slider("pond_audio_master", "sinks", output_muted) } }),
+        divider(92),
+    }
+    -- Baseline segments at y 226 between the faders.
+    local segments = { { column_x(0) - 28, column_x(0) - 20 } }
+    for index = 1, 3 do
+        segments[#segments + 1] = { column_x(index - 1) + 20, column_x(index) - 20 }
+    end
+    segments[#segments + 1] = { column_x(3) + 20, column_x(3) + 28 }
+    for _, seg in ipairs(segments) do
+        children[#children + 1] = at(seg[1], 226, rect { width = seg[2] - seg[1], height = 1, background = faint })
+    end
+    for index = 0, 3 do
+        local x = index % 2 == 1 and column_x(3) + 24 or column_x(0) - 24
+        local y = index < 2 and 141.5 or 310.5
+        children[#children + 1] = at(x - 13, y - 13, rect {
+            width = 26,
+            height = 26,
+            children = {
+                text {
+                    content = index < 2 and "+" or "-",
+                    font = theme.font.body,
+                    font_size = theme.font.label,
+                    foreground = theme.color("text"),
+                    opacity = 0.4,
+                    align_h = "center",
+                    align_v = "center",
+                },
+            },
+        })
+    end
+    for slot = 0, 3 do
+        children[#children + 1] = mixer_channel(slot)
+    end
+    local function pager(id, x, rotate, step)
+        return at(x, 368, icon_button {
+            id = id,
+            width = 24,
+            height = 24,
+            radius = 6,
+            visible = paged,
+            icon = icons.asset.appearance_chevron,
+            icon_size = 16,
+            rotate = rotate,
+            resting_opacity = 1,
+            accessible_name = step < 0 and "Previous apps" or "Next apps",
+            on_click = function()
+                local count = page_count:get()
+                mixer_page:set((mixer_page:get() + step + count) % count)
+            end,
+        })
+    end
+    children[#children + 1] = pager("audio_mixer_prev", column_x(0) - 12, 90, -1)
+    children[#children + 1] = pager("audio_mixer_next", column_x(3) - 12, -90, 1)
+    children[#children + 1] = rect {
+        width = "fill",
+        align_v = "start",
+        margin = { top = 376 },
+        visible = paged,
+        children = {
+            row {
+                align_h = "center",
+                spacing = 8,
+                children = computed({ page_count, mixer_page, theme.current }, function(count, current, palette)
+                    local dots = {}
+                    for index = 0, count - 1 do
+                        dots[#dots + 1] = rect {
+                            width = 8,
+                            height = 8,
+                            radius = 4,
+                            background = index == current and palette.sliderFill or theme.transparent,
+                            border_width = index == current and 0 or 1,
+                            border_color = theme.with_opacity(palette.sliderFill, 0.6),
+                        }
+                    end
+                    return dots
+                end),
+            },
+        },
+    }
+
+    -- Keep the page in range as apps come and go (`Mixer.qml:17`).
+    page_count:on_change(function(count)
+        if mixer_page:get() > count - 1 then
+            mixer_page:set(count - 1)
+        end
+    end)
+
+    return rect {
+        width = P.width,
+        height = paged:map(function(on) return on and 417 or 372 end),
+        children = children,
     }
 end
 
@@ -678,7 +631,7 @@ return drawer.surface {
     open = open,
     stack = stack,
     pages = {
-        drawer = build_mixer_page,
-        devices = build_devices_page,
+        drawer = build_devices_page,
+        mixer = build_mixer_page,
     },
 }

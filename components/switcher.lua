@@ -57,9 +57,7 @@ return function(opts)
                         align_v = "center",
                         font_size = theme.font.md,
                         foreground = theme.color("text"),
-                        opacity = computed({ segment_hover, chosen }, function(hovered, on)
-                            return (hovered or on) and 1 or 0.7
-                        end),
+                        opacity = util.choose(segment_hover, 1, 0.7),
                     },
                 },
             }

@@ -205,7 +205,7 @@ end)
 local preview_pane = column {
     width = "fill",
     height = "fill",
-    padding = { left = theme.dialog.inset, right = theme.dialog.inset, top = theme.dialog.gap, bottom = theme.dialog.inset },
+    padding = C.preview_inset,
     spacing = theme.dialog.gap,
     visible = has_rows,
     children = {
@@ -249,31 +249,9 @@ local preview_pane = column {
                 return ""
             end
             local group = clipboard.group_of(entry.seen, days)
-            return entry.seen > 0 and (group .. ", " .. (os.date("%I:%M %p", entry.seen):gsub("^0", ""))) or group
+            -- `Oct 5 2026, 7:08 PM`: Lua rejects `%-d` and `%-I`, so drop the zero pads.
+            return entry.seen > 0 and (os.date("%b %d %Y, %I:%M %p", entry.seen):gsub(" 0", " ")) or group
         end), theme.font.sm),
-        row {
-            spacing = theme.dialog.button_gap,
-            children = {
-                text_button {
-                    id = "clip_copy",
-                    label = "Copy",
-                    height = C.button_height,
-                    on_click = function() copy(selected:get()) end,
-                },
-                text_button {
-                    id = "clip_delete",
-                    label = "Delete",
-                    tint = theme.status_red,
-                    height = C.button_height,
-                    on_click = function()
-                        local entry = selected:get()
-                        if entry then
-                            clipboard.delete(entry.id)
-                        end
-                    end,
-                },
-            },
-        },
     },
 }
 
@@ -348,7 +326,22 @@ local search = search_masthead {
             return false
         end,
     },
-    trailing = wipe,
+    height = C.masthead,
+    -- ponytail: Vicinae's kind filter is drawn, not wired. Upgrade: a click cycles text, link, image.
+    trailing = row {
+        align_v = "center",
+        spacing = theme.dialog.gap,
+        children = {
+            wipe,
+            text {
+                content = icons.clip_filter,
+                align_v = "center",
+                font_size = C.icon,
+                foreground = theme.color("text"),
+                opacity = 0.6,
+            },
+        },
+    },
 }
 
 local clipboard_modal = modal {

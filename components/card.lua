@@ -25,6 +25,7 @@ end
 ---@field classic_color? Color|Bound Override opaque fill for `unthemed` (default `sidebarBackground`).
 ---@field hoverable? boolean|Bound Default `true`.
 ---@field hover? Signal<boolean>
+---@field tinted? Signal<boolean> Hover fill while true, in place of the card's own hover (a layer above it, a drag).
 ---@field on_hover? fun(hovered: boolean)
 ---@field on_click? fun(rect: Rect, button: "left"|"right"|"middle"|"back"|"forward", pointer: { x: number, y: number }, modifiers: Modifiers)
 ---@field accessible_name? string|Bound
@@ -44,7 +45,7 @@ return function(opts)
 
     local background = computed({
         theme.current,
-        card_hover or false,
+        opts.tinted or card_hover or false,
         hoverable,
         classic_fill,
     }, function(palette, hovered, can_hover, classic)

@@ -60,6 +60,68 @@ local function control_button(opts)
     }
 end
 
+-- Pond `MarqueeText.qml`: overflow fades over the last 14 px and, while playing, scrolls 22 px/s
+-- after 900 ms, with a second copy 24 px behind.
+-- ponytail: no left-edge fade as the text leaves; keyframes cannot feed an offset-driven mask.
+local MARQUEE_WIDTH = 84
+local MARQUEE_FADE = {
+    gradient = "linear",
+    angle = 90,
+    stops = { { 0, "#000000" }, { 1 - 14 / MARQUEE_WIDTH, "#000000" }, { 1, "#00000000" } },
+}
+
+local function marquee(name, content, playing, props)
+    local geo = geometry(name)
+    local overflow = geo:map(function(rect)
+        return rect.width > MARQUEE_WIDTH + 0.5
+    end)
+    local cycle = computed({ geo, overflow, playing }, function(rect, over, on)
+        return (over and on) and rect.width + 24 or 0
+    end)
+    local function line(extra)
+        local node = { content = content, font = theme.font.body, font_size = theme.font.md, line_height = 1.45 }
+        for key, value in pairs(props) do
+            node[key] = value
+        end
+        for key, value in pairs(extra) do
+            node[key] = value
+        end
+        return text(node)
+    end
+    return rect {
+        width = MARQUEE_WIDTH,
+        clip = "box",
+        mask = overflow:map(function(over)
+            return over and MARQUEE_FADE or nil
+        end),
+        children = {
+            row {
+                spacing = 24,
+                translate = { x = 0, y = 0 },
+                animate = cycle:map(function(width)
+                    if width == 0 then
+                        return nil
+                    end
+                    local frames = {
+                        { x = 0,                         y = 0 },
+                        { value = { x = 0, y = 0 },      duration = 900 },
+                        { value = { x = -width, y = 0 }, duration = math.max(3200, math.floor(width / 22 * 1000 + 0.5)) },
+                    }
+                    return { translate = { duration = 900, easing = "linear", keyframes = frames, loops = "infinite" } }
+                end),
+                children = {
+                    line { geometry = geo },
+                    line {
+                        visible = cycle:map(function(width)
+                            return width > 0
+                        end),
+                    },
+                },
+            },
+        },
+    }
+end
+
 ---@param output string
 ---@return Node
 return function(output)
@@ -178,27 +240,15 @@ return function(output)
                         width = "fill",
                         align_v = "center",
                         children = {
-                            text {
-                                content = title_text,
-                                width = "fill",
-                                font = theme.font.body,
-                                font_size = theme.font.md,
+                            marquee("pond_media_title_" .. output, title_text, is_playing, {
                                 font_weight = 500,
-                                line_height = 1.45,
-                                elide = "end",
                                 foreground = theme.color("sidebarForeground"),
-                            },
-                            text {
-                                content = subtitle_text,
-                                width = "fill",
-                                font = theme.font.body,
-                                font_size = theme.font.md,
+                            }),
+                            marquee("pond_media_subtitle_" .. output, subtitle_text, is_playing, {
                                 font_weight = 400,
-                                line_height = 1.45,
-                                elide = "end",
                                 foreground = theme.color("sidebarForeground"),
                                 opacity = 0.5,
-                            },
+                            }),
                         },
                     },
                 },

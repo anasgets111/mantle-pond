@@ -116,14 +116,12 @@ local function profile_button(spec)
         return m.available[spec.id] == true
     end)
 
-    local bg = computed({ is_selected, is_available, btn_hover, theme.current }, function(sel, avail, hovered, palette)
+    -- Fixed white fills, no fade (`battery/Card.qml:146-150`).
+    local bg = computed({ is_selected, is_available, btn_hover }, function(sel, avail, hovered)
         if sel then
             return theme.with_opacity(spec.accent, 0.1)
         end
-        if avail and hovered then
-            return palette.drawerHover
-        end
-        return palette.drawerFill
+        return theme.rgba_hex(1, 1, 1, (avail and hovered) and 0.12 or 0.08)
     end)
 
     local glyph_opacity = computed({ is_selected, is_available, btn_hover }, function(sel, avail, hovered)
@@ -148,7 +146,6 @@ local function profile_button(spec)
         background = bg,
         cursor = is_available:map(function(avail) return avail and "pointer" or "default" end),
         accessible_name = spec.name .. " power profile",
-        animate = { background = { duration = theme.panel.control_duration, easing = "out_cubic" } },
         on_click = function()
             if is_available:get() then
                 mantle.power:set_profile(spec.id)
@@ -367,9 +364,11 @@ local battery_card = rect {
                         },
                     },
                 },
-                -- 3-button profile selector (`Eco` / `Balanced` / `Performance`).
+                -- 3-button profile selector (`Eco` / `Balanced` / `Performance`), 21 px below the
+                -- label's cap top (`battery/Card.qml:118,131`).
                 row {
                     width = 240,
+                    margin = { top = -4 },
                     spacing = 6,
                     children = profile_buttons,
                 },

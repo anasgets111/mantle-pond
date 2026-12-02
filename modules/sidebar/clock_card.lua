@@ -177,12 +177,11 @@ return function(output)
                                 foreground = theme.color("sidebarForeground"),
                                 opacity = 0.7,
                                 align_v = "end",
-                                margin = { bottom = 6 },
+                                margin = { bottom = 4 },
                             },
                         },
                     },
-                    -- 40x40 date chip on the right (`x = 104, y = 9`). Outer `rect` pins `(104, 9)`
-                    -- in the stacking parent so the inner column's `align_v` only centres its lines.
+                    -- 40x40 date chip on the right (`x = 104, y = 9`), cap tops at 9 and 22 (`Clock.qml:122,134`).
                     rect {
                         width = 40,
                         height = 40,
@@ -194,15 +193,14 @@ return function(output)
                         children = {
                             column {
                                 width = "fill",
-                                height = "fill",
-                                align_v = "center",
+                                padding = { top = 9 },
                                 children = {
                                     text {
                                         content = weekday_short,
                                         font = theme.font.body,
                                         font_size = theme.font.md,
                                         font_weight = 400,
-                                        line_height = 1.05,
+                                        line_height = 1.0,
                                         foreground = theme.color("sidebarForeground"),
                                         align_h = "center",
                                     },
@@ -211,7 +209,7 @@ return function(output)
                                         font = theme.font.body,
                                         font_size = theme.font.md,
                                         font_weight = 400,
-                                        line_height = 1.05,
+                                        line_height = 1.0,
                                         foreground = theme.color("sidebarForeground"),
                                         align_h = "center",
                                     },
@@ -381,8 +379,8 @@ return function(output)
         visible = ui_state.sidebar_layout:map(function(exp)
             return not exp
         end),
-        padding = { top = 12, bottom = 10 },
-        spacing = 2,
+        -- Pond pins cap tops at 16/29/42, divider 63, date 75/88 (`Clock.qml:250-338`).
+        padding = { top = 14, bottom = 10 },
         accessible_name = "Open calendar",
         on_click = function(r)
             ui_state.toggle_popup("calendar", r)
@@ -406,18 +404,19 @@ return function(output)
             },
             text {
                 content = period_text,
-                visible = is_12h,
                 font = theme.font.mono,
                 font_size = theme.font.md,
                 line_height = 1.0,
                 foreground = theme.color("sidebarForeground"),
-                opacity = 0.3,
+                opacity = is_12h:map(function(twelve)
+                    return twelve and 0.3 or 0
+                end),
                 align_h = "center",
             },
             rect {
                 width = 16,
                 height = 1,
-                margin = { top = 6, bottom = 6 },
+                margin = { top = 10, bottom = 9 },
                 align_h = "center",
                 background = theme.color("sidebarDivider"),
             },
@@ -441,7 +440,7 @@ return function(output)
             rect {
                 width = 16,
                 height = 1,
-                margin = { top = 6, bottom = 4 },
+                margin = { top = 11, bottom = 4 },
                 align_h = "center",
                 visible = has_weather,
                 background = theme.color("sidebarDivider"),
@@ -460,7 +459,7 @@ return function(output)
             rect {
                 width = 16,
                 height = 1,
-                margin = { top = 6, bottom = 4 },
+                margin = { top = 11, bottom = 4 },
                 align_h = "center",
                 visible = has_battery,
                 background = theme.color("sidebarDivider"),

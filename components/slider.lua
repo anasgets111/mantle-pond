@@ -95,6 +95,7 @@ return function(opts)
     local pending = state(opts.name .. "_pending", -1)
     local dragging = opts.dragging or state(opts.name .. "_dragging", false)
     local slider_hover = opts.hover or hover(opts.name .. "_hover")
+    local slider_pointer = pointer(opts.name .. "_pointer")
     local track_geo = geometry(opts.name .. "_geo")
 
     local max = opts.max or 1
@@ -161,11 +162,17 @@ return function(opts)
         return is_muted == true
     end)
 
+    -- The handle centre travels the track's 1 px padding, overhanging both ends (`Slider.qml:18,26`).
     local function center_x_of(val, geo)
         local width = (geo and geo.width and geo.width > 0) and geo.width or fallback_width
         local frac = max > 0 and clamp(val / max, 1) or 0
-        return 13 + frac * math.max(0, width - 26), frac
+        return 1 + frac * math.max(0, width - 2), frac
     end
+
+    -- Within 13 px of the handle centre and on its rows, not anywhere on the track (`Slider.qml:27-29`).
+    local handle_hover = computed({ slider_pointer, current_val, track_geo }, function(at, val, geo)
+        return at ~= nil and math.abs(at.x - center_x_of(val, geo)) <= 13 and at.y >= 3 and at.y <= 31
+    end)
 
     local handle_size = dragging:map(function(is_dragging)
         return is_dragging and 20 or 26
@@ -197,11 +204,11 @@ return function(opts)
         return tostring(math.floor((max > 0 and val / max or 0) * 100 + 0.5))
     end)
 
-    local bubble_opacity = computed({ slider_hover, dragging }, function(hovered, is_dragging)
+    local bubble_opacity = computed({ handle_hover, dragging }, function(hovered, is_dragging)
         return (hovered or is_dragging) and 1 or 0
     end)
 
-    local inline_visible = computed({ muted, slider_hover, dragging }, function(is_muted, hovered, is_dragging)
+    local inline_visible = computed({ muted, handle_hover, dragging }, function(is_muted, hovered, is_dragging)
         return show_inline and not is_muted and not hovered and not is_dragging
     end)
 
@@ -218,6 +225,7 @@ return function(opts)
         opacity = opts.opacity,
         clip = "none",
         hover = slider_hover,
+        pointer = slider_pointer,
         on_hover = opts.on_hover,
         geometry = track_geo,
         cursor = dragging:map(function(is_dragging)
@@ -230,8 +238,8 @@ return function(opts)
                 pending:set(-1)
                 return
             end
-            local usable = math.max(1, box.width - 26)
-            local value = quantize((pointer.x - 13) / usable * max, steps, max)
+            local usable = math.max(1, box.width - 2)
+            local value = quantize((pointer.x - 1) / usable * max, steps, max)
             if phase ~= "end" then
                 dragging:set(true)
                 pending:set(value)
@@ -344,7 +352,7 @@ return function(opts)
                                 return is_muted and theme.slider_muted_handle or palette.sliderFill
                             end),
                         border_width = 1,
-                        border_color = computed({ slider_hover, dragging, is_muted_sig, theme.current },
+                        border_color = computed({ handle_hover, dragging, is_muted_sig, theme.current },
                             function(hovered, is_dragging, is_muted, palette)
                                 if hovered and not is_dragging then
                                     return palette.accent
@@ -365,6 +373,7 @@ return function(opts)
                                 foreground = theme.color("surface"),
                                 align_h = "center",
                                 align_v = "center",
+                                translate = { x = 0, y = 1 },
                             },
                             image {
                                 source = icons.asset.volume_mute,

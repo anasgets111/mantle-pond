@@ -255,8 +255,15 @@ local function build_devices_page()
         viewport = 292,
         bottom = 8,
         header = {
-            image { source = icons.asset.bt_logo, width = 20, height = 20, fit = "contain", align_v = "center" },
-            drawer.title("Bluetooth"),
+            -- Title 4 px after the icon (`DeviceList.qml:29-33`).
+            row {
+                spacing = 4,
+                align_v = "center",
+                children = {
+                    image { source = icons.asset.bt_logo, width = 20, height = 20, fit = "contain", align_v = "center" },
+                    drawer.title("Bluetooth"),
+                },
+            },
             rect { width = "fill" },
             toggle {
                 id = "bt_power",
@@ -429,7 +436,7 @@ local function build_details_page()
         width = theme.panel.width,
         children = {
             drawer.header({
-                drawer.title(detail_model:map(function(m) return m.title end), 240),
+                drawer.title(detail_model:map(function(m) return m.title end), "fill"),
                 image {
                     source = detail_model:map(function(m) return m.icon end),
                     width = 20,

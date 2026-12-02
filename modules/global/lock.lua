@@ -146,6 +146,7 @@ local function edge_button(key, opts)
         on_click = opts.on_click,
         accessible_name = opts.name,
         opacity = opts.opacity,
+        animate = { opacity = theme.panel.control_duration },
         hittable = opts.hittable,
         children = children,
     }
@@ -386,7 +387,16 @@ local function content(output)
                 align_v = "start",
                 padding = { left = L.nameplate_padding, right = L.nameplate_padding },
                 background = L.lavender,
-                children = { serif(identity.full_name, L.glyph, { align_v = "center", elide = "end" }) },
+                children = {
+                    serif(identity.full_name, L.glyph, {
+                        align_v = "center",
+                        elide = "end",
+                        -- `UserHeader.qml`: the plate stops at 0.4 of the canvas width.
+                        max_width = canvas:map(function(c)
+                            return type(c.width) == "number" and 0.4 * c.width - 2 * L.nameplate_padding or 8192
+                        end),
+                    }),
+                },
             },
             image {
                 source = icons.asset.lock_wifi,

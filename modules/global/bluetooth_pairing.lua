@@ -37,9 +37,11 @@ local INSTRUCTIONS = {
     authorize = "Allow this device to pair?",
     service = "This paired device is not trusted. Allow it to connect?",
     display = "Type this code on your Bluetooth device, then press Enter.",
-    pin_entry = "Enter the PIN for this device: letters or digits, up to 16.",
-    passkey_entry = "Enter the passkey shown on your device: up to 6 digits.",
+    pin_entry = "Enter pairing code shown on your device",
+    passkey_entry = "Enter pairing code shown on your device",
 }
+-- `Pairing.qml`'s code size.
+local CODE_SIZE = 28
 
 -- Answers by MAC; the Supervisor ignores a yes in a request's first moments (`ACCEPT_GRACE`).
 local function answer(accept)
@@ -88,11 +90,15 @@ local card = modal.card {
                 end), { weight = 500 }),
                 drawer.paragraph(from_held(function(asked)
                     return INSTRUCTIONS[asked.kind] or ""
-                end), { opacity = D.body_opacity }),
+                end), {
+                    opacity = held:map(function(asked)
+                        return asked and is_entry(asked) and D.body_opacity or 1
+                    end),
+                }),
                 drawer.paragraph(from_held(function(asked)
                     return asked.code or ""
                 end), {
-                    size = theme.font.xl,
+                    size = CODE_SIZE,
                     color = theme.color("accent"),
                     align = "center",
                     visible = when(function(asked)

@@ -141,7 +141,12 @@ local function primary_pill(id, label, visible_sig, opts)
         background = computed({ theme.current, pill_hover }, function(palette, hovered)
             return hovered and theme.accent_hover or palette.accent
         end),
-        animate = { background = { duration = theme.panel.control_duration, easing = "out_cubic" } },
+        animate = {
+            background = { duration = theme.panel.control_duration, easing = "out_cubic" },
+            opacity = opts.fade and { duration = theme.panel.control_duration, from = 0 } or nil,
+            exit = opts.fade and { duration = theme.panel.control_duration, opacity = 0 } or nil,
+        },
+        opacity = opts.fade and 1 or nil,
         accessible_name = label,
         on_click = opts.on_click,
         children = {
@@ -250,8 +255,8 @@ local function ap_row(item)
     local trailing
     if ap.active then
         trailing = rect {
-            width = 88,
-            height = 36,
+            width = 90,
+            height = 40,
             radius = 10,
             align_v = "center",
             hover = disc_hover,
@@ -513,11 +518,11 @@ local function build_join_page()
                 drawer.title(target_ssid:map(function(ssid)
                     return "Join “" .. ssid .. "”"
                 end), 248),
-            }, 48),
+            }, 48, 64),
             drawer.divider(),
             column {
                 width = "fill",
-                padding = { left = 20, right = 20, top = 16, bottom = 20 },
+                padding = { left = 20, right = 20, top = 15, bottom = 20 },
                 spacing = 12,
                 children = {
                     text {
@@ -541,6 +546,8 @@ local function build_join_page()
                             end
                         end,
                     },
+                    -- ponytail: Pond fades this in once the password is non-empty (`wifi/Join.qml:14,96`), but a
+                    -- `secure_submit` field never tells Lua it holds text. Upgrade once the engine exposes that bit.
                     primary_pill("join_connect", "Connect", true, { submits_secure = true }),
                 },
             },
@@ -601,7 +608,7 @@ local function build_details_page()
         width = theme.panel.width,
         children = {
             drawer.header({
-                drawer.title(detail_model:map(function(m) return m.ssid ~= "" and m.ssid or "Wi-Fi Network" end), 240),
+                drawer.title(detail_model:map(function(m) return m.ssid ~= "" and m.ssid or "Wi-Fi Network" end), "fill"),
                 image {
                     source = detail_model:map(function(m) return signal_icon_for(m.strength) end),
                     width = 20,
@@ -675,51 +682,56 @@ local function build_add_page()
         return util.trim(draft) ~= ""
     end)
 
+    local form = {
+        text {
+            content = "Network name (SSID)",
+            font = theme.font.body,
+            font_size = theme.font.md,
+            font_weight = 500,
+            foreground = theme.color("text"),
+        },
+        field {
+            id = "wifi_add_ssid",
+            placeholder = "Enter network name",
+            autofocus = true,
+            on_change = function(typed)
+                join.hidden_draft:set(typed or "")
+            end,
+            on_submit = submit_hidden,
+            on_cancel = function(cleared)
+                if not cleared then
+                    join.clear_network_prompts()
+                    ui_state.pop_drawer_page()
+                end
+            end,
+        },
+        -- ponytail: `mantle.network:connect(ssid, true)` probes hidden SSIDs and prompts via
+        -- `password_ssid` if secured; explicit pre-join WPA/WEP selector is not exposed.
+        text {
+            content = "Joins a hidden network. If it requires a password, the next step will ask for it.",
+            width = "fill",
+            wrap = "word",
+            font = theme.font.body,
+            font_size = theme.font.sm,
+            foreground = theme.color("text"),
+            opacity = 0.55,
+        },
+    }
+    -- The pill fades in once a name is typed (`wifi/AddNetwork.qml:17-21,149-150`).
+    local pill = primary_pill("add_connect", "Connect", true, { on_click = submit_hidden, fade = true })
+    local with_pill = { table.unpack(form) }
+    with_pill[#with_pill + 1] = pill
+
     return column {
         width = theme.panel.width,
         children = {
-            drawer.header({ drawer.title("Add network", 248) }, 48),
+            drawer.header({ drawer.title("Add network", 248) }, 48, 64),
             drawer.divider(),
             column {
                 width = "fill",
-                padding = { left = 20, right = 20, top = 16, bottom = 20 },
+                padding = { left = 20, right = 20, top = 15, bottom = 20 },
                 spacing = 12,
-                children = {
-                    text {
-                        content = "Network name (SSID)",
-                        font = theme.font.body,
-                        font_size = theme.font.md,
-                        font_weight = 500,
-                        foreground = theme.color("text"),
-                    },
-                    field {
-                        id = "wifi_add_ssid",
-                        placeholder = "Enter network name",
-                        autofocus = true,
-                        on_change = function(typed)
-                            join.hidden_draft:set(typed or "")
-                        end,
-                        on_submit = submit_hidden,
-                        on_cancel = function(cleared)
-                            if not cleared then
-                                join.clear_network_prompts()
-                                ui_state.pop_drawer_page()
-                            end
-                        end,
-                    },
-                    -- ponytail: `mantle.network:connect(ssid, true)` probes hidden SSIDs and prompts via
-                    -- `password_ssid` if secured; explicit pre-join WPA/WEP selector is not exposed.
-                    text {
-                        content = "Joins a hidden network. If it requires a password, the next step will ask for it.",
-                        width = "fill",
-                        wrap = "word",
-                        font = theme.font.body,
-                        font_size = theme.font.sm,
-                        foreground = theme.color("text"),
-                        opacity = 0.55,
-                    },
-                    primary_pill("add_connect", "Connect", can_connect, { on_click = submit_hidden }),
-                },
+                children = can_connect:map(function(ok) return ok and with_pill or form end),
             },
         },
     }
@@ -744,18 +756,16 @@ local function build_status_page()
         return net ~= nil and net.connect_error ~= nil and (target == "" or net.connect_error.ssid == target)
     end, false)
 
-    local is_connecting = mantle.network:map(function(net)
-        return net.connecting_ssid ~= nil
-    end, false)
-
-    return column {
+    -- Centred text only; popping lets the join run on, as in Pond (`wifi/Connection.qml`, `Panel.qml`).
+    return rect {
         width = theme.panel.width,
-        padding = { left = 20, right = 20, top = 28, bottom = 20 },
-        spacing = 16,
+        height = 112,
+        padding = { left = 20, right = 20 },
         children = {
             text {
                 content = status_text,
                 width = "fill",
+                align_v = "center",
                 text_align = "center",
                 wrap = "word",
                 font = theme.font.title,
@@ -765,10 +775,6 @@ local function build_status_page()
                     return err and palette.accent or palette.text
                 end),
             },
-            drawer.action_button("wifi_status_cancel", "Cancel", is_connecting, function()
-                join.cancel_network_join()
-                ui_state.pop_drawer_page()
-            end),
         },
     }
 end

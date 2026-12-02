@@ -65,9 +65,12 @@ local rows = util.concat({
         value = idle.active_profile:map(function(profile)
             return profile == "battery" and "On battery" or "On AC power"
         end),
+        -- `Field.qml`'s toggle: 20 px in, on the default 0.06 track.
+        trailing_inset = theme.dialog.inset,
         trailing = toggle {
             id = "pond_idle_enabled",
             checked = idle.enabled,
+            track_alpha = 0.06,
             align_v = "center",
             accessible_name = "Automatic idle actions",
             on_toggle = function(on)
@@ -178,6 +181,7 @@ local keybind_scroll = scroll("pond_settings_keybinds")
 
 return {
     title = "System",
+    body_top = 92,
     body = column {
         width = "fill",
         padding = { left = S.inset, right = S.inset, bottom = S.inset },

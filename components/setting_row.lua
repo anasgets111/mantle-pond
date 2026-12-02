@@ -10,6 +10,7 @@ local S = theme.settings
 ---@field title string|Bound
 ---@field value? string|Bound
 ---@field trailing? Node A control in place of the value.
+---@field trailing_inset? number Right padding past `trailing`. Default `S.trailing_inset` (a switcher's 7).
 ---@field on_click? fun() Makes the row a navigation row with a chevron.
 ---@field visible? boolean|Bound
 
@@ -55,7 +56,7 @@ return function(opts)
         width = "fill",
         height = S.row_height,
         radius = theme.panel.row_radius,
-        padding = { left = theme.dialog.inset, right = opts.trailing and S.trailing_inset or theme.dialog.inset },
+        padding = { left = theme.dialog.inset, right = opts.trailing and (opts.trailing_inset or S.trailing_inset) or theme.dialog.inset },
         spacing = theme.dialog.gap,
         visible = opts.visible,
         background = row_hover and computed({ theme.current, row_hover }, function(palette, hovered)

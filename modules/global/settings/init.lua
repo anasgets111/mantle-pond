@@ -6,6 +6,7 @@
 -- the cards; the sidebar's own controls cover those.
 local theme = require("config.theme")
 local icons = require("config.icons")
+local util = require("lib.util")
 local ui_state = require("lib.ui_state")
 local modal = require("components.modal")
 local appearance = require("modules.global.settings.appearance")
@@ -24,10 +25,30 @@ local PAGES = {
 
 local CATEGORIES = {
     { label = "Appearance",  icon = icons.asset.settings_appearance,  page = "appearance" },
-    { label = "Bluetooth",   icon = icons.asset.settings_bluetooth,   icon_width = 30 },
+    { label = "Bluetooth",   icon = icons.asset.settings_bluetooth,   icon_width = 30,     box_width = 30 },
     { label = "System",      icon = icons.asset.settings_system,      page = "system",     icon_width = 42, icon_height = 36 },
     { label = "Information", icon = icons.asset.settings_information, page = "information" },
 }
+
+-- Gradients snap (`animation.md`), so the rest and hover looks cross-fade as two layers over
+-- 250 ms (`CategoryButton.qml`). Pond's `PanelBorder`: translucent themes only, fading downwards.
+local FADE = { duration = theme.modal.category_hover_duration, easing = "in_out_cubic" }
+local hover_fill = theme.current:map(function(palette)
+    return palette.menuCardHoverGradient or palette.menuCardHover
+end)
+local function layer(fill, border, opacity)
+    return rect {
+        width = "fill",
+        height = "fill",
+        radius = theme.modal.category_radius,
+        background = fill,
+        border_width = theme.translucent:map(function(on) return on and 1 or 0 end),
+        border_color = border,
+        opacity = opacity,
+        animate = { opacity = FADE },
+        hittable = false,
+    }
+end
 
 local function category(entry)
     local card_hover = hover("pond_settings_" .. entry.label)
@@ -37,15 +58,6 @@ local function category(entry)
         radius = theme.modal.category_radius,
         clip = "rounded",
         compositor_blur = theme.translucent,
-        background = computed({ theme.current, card_hover }, function(palette, hovered)
-            return hovered and (palette.menuCardHoverGradient or palette.menuCardHover) or palette.menuCard
-        end),
-        -- Pond's `PanelBorder`: translucent themes only, fading out towards the bottom.
-        border_width = theme.translucent:map(function(on) return on and 1 or 0 end),
-        border_color = computed({ theme.panel_border("menuCardBorder"), theme.panel_border("menuCardHoverBorder"), card_hover },
-            function(rest, hovered_border, hovered)
-                return hovered and hovered_border or rest
-            end),
         hover = card_hover,
         cursor = "pointer",
         accessible_name = entry.label,
@@ -57,8 +69,10 @@ local function category(entry)
             end
         end,
         children = {
+            layer(theme.color("menuCard"), theme.panel_border("menuCardBorder"), util.choose(card_hover, 0, 1)),
+            layer(hover_fill, theme.panel_border("menuCardHoverBorder"), util.choose(card_hover, 1, 0)),
             rect {
-                width = S.category_icon,
+                width = entry.box_width or S.category_icon,
                 height = S.category_icon,
                 margin = { left = S.inset, top = S.inset },
                 children = {
@@ -112,6 +126,8 @@ for name, page in pairs(PAGES) do
         max_height = S.page_max,
         close_label = "Back",
         on_close = back,
+        shadow = false,
+        body_top = page.body_top,
         body = page.body,
     }
     page_scrolls[#page_scrolls + 1] = page.scroll

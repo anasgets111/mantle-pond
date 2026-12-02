@@ -7,6 +7,7 @@ local screenshot = require("lib.screenshot")
 
 local function action_circle(opts)
     local btn_hover = hover(opts.hover_id)
+    local pressed = state(opts.hover_id .. "_pressed", false)
     local visible = computed({ opts.card_hover, opts.expanded }, function(hovered, exp)
         return hovered and exp
     end)
@@ -23,13 +24,17 @@ local function action_circle(opts)
         opacity = visible:map(function(show)
             return show and 1 or 0
         end),
-        scale = btn_hover:map(function(hovered)
-            return hovered and (34 / 30) or 1
+        scale = computed({ pressed, btn_hover }, function(down, hovered)
+            return down and 0.94 or hovered and (34 / 30) or 1
         end),
         hittable = visible,
         hover = btn_hover,
         accessible_name = opts.label,
         on_click = opts.on_click,
+        -- Press feedback only; the click still fires after "end" (`Preview.qml:105`).
+        on_drag = function(_, _, phase)
+            pressed:set(phase ~= "end")
+        end,
         animate = {
             opacity = { duration = theme.sidebar.hover_duration, easing = "out_cubic" },
             scale = { duration = 90, easing = "out_cubic" },
@@ -76,6 +81,7 @@ return function(output)
         visible = has_shot,
         width = card_width,
         height = card_height,
+        radius = 12,
         clip = "none",
         hover = card_hover,
         shadows = theme.screenshot_shadows,

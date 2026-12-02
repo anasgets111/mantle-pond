@@ -242,25 +242,35 @@ local card_row = list {
     each = card,
 }
 
+local C = theme.clipboard
 return modal {
     kind = KIND,
-    width = L.width,
-    show_close = false,
     reset_on_close = { SCROLL },
-    body = {
-        search,
-        rect {
-            width = "fill",
-            padding = { left = L.inset, right = L.inset, top = L.cards_top, bottom = L.inset },
-            children = {
-                rect { width = "fill", visible = has_items, children = { card_row } },
-                text {
-                    content = "No matches",
-                    visible = has_items:map(function(on) return not on end),
-                    font = theme.font.title,
-                    font_size = L.card_label,
-                    foreground = theme.color("text"),
-                    opacity = theme.dialog.meta_opacity,
+    -- Vicinae keeps one window top, so the launcher hangs from the clipboard card's top edge.
+    card = rect {
+        height = C.masthead + 1 + C.body_height,
+        children = {
+            modal.card {
+                id = KIND,
+                width = L.width,
+                show_close = false,
+                body = {
+                    search,
+                    rect {
+                        width = "fill",
+                        padding = { left = L.inset, right = L.inset, top = L.cards_top, bottom = L.inset },
+                        children = {
+                            rect { width = "fill", visible = has_items, children = { card_row } },
+                            text {
+                                content = "No matches",
+                                visible = has_items:map(function(on) return not on end),
+                                font = theme.font.title,
+                                font_size = L.card_label,
+                                foreground = theme.color("text"),
+                                opacity = theme.dialog.meta_opacity,
+                            },
+                        },
+                    },
                 },
             },
         },

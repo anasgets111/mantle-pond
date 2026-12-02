@@ -138,14 +138,37 @@ for index, spec in ipairs(ROWS) do
     end
 end
 
+-- ponytail: Pond's Manual page is not ported, so its row only shows. Upgrade: port
+-- `manual/Panel.qml` and push it on click. Spacing from `Panel.qml`: the row at 458, the logo at 551.
+local manual = rect {
+    width = "fill",
+    height = 64,
+    margin = { top = 17 },
+    radius = theme.panel.row_radius,
+    border_width = 1,
+    border_color = theme.color("outline"),
+    children = {
+        image { source = icons.asset.info_book, width = 24, height = 24, margin = { left = 20 }, align_v = "center" },
+        text {
+            content = "Manual",
+            margin = { left = S.info_label_x },
+            align_v = "center",
+            font = theme.font.title,
+            font_size = theme.font.label + 2,
+            foreground = theme.color("text"),
+        },
+    },
+}
+
 local footer = row {
     width = "fill",
-    margin = { top = theme.dialog.inset },
+    margin = { top = 29 },
     children = {
         image { source = icons.asset.info_pond, width = S.info_logo, height = S.info_logo, fit = "contain" },
-        rect { width = "fill" },
         image {
             source = icons.asset.info_icons,
+            -- `Footer.qml`: the icons start at x 155; the Arch logo ends at the right inset.
+            margin = { left = 155 - S.inset - S.info_logo },
             width = S.info_icons_width,
             height = S.info_logo,
             fit = "contain",
@@ -164,9 +187,11 @@ local footer = row {
 
 return {
     title = "Information",
+    -- `Panel.qml` centres rows at 104 in the card, then about 52 apart: 51 px rows and 1 px rules from 78.
+    body_top = 78,
     body = column {
         width = "fill",
-        padding = { left = S.inset, right = S.inset, bottom = S.inset },
-        children = util.concat(rows, { footer }),
+        padding = { left = S.inset, right = S.inset, bottom = 27 },
+        children = util.concat(rows, { manual, footer }),
     },
 }

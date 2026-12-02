@@ -98,32 +98,32 @@ local function nav_button(id, asset, size, label, visible_sig, on_click)
     }
 end
 
+-- Hover fill on every cell, today included: on at once, off over 150 ms OutCubic (`calendar/Card.qml:130-156`).
 local function day_cell(cell)
     local cell_hover = hover("pond_cal_day_" .. cell.key)
-    local bg
-    if cell.is_today then
-        bg = theme.color("todayFill")
-    else
-        bg = cell_hover:map(function(hovered)
-            return hovered and theme.calendar_day_hover or theme.transparent
-        end)
-    end
-
     return rect {
         width = "fill",
         height = 36,
         radius = 8,
-        hover = not cell.is_today and cell_hover or nil,
-        background = bg,
-        animate = not cell.is_today and {
-            background = { duration = 150, easing = "out_cubic" },
-        } or nil,
+        hover = cell_hover,
+        background = cell.is_today and theme.color("todayFill") or theme.transparent,
         children = {
+            rect {
+                width = "fill",
+                height = "fill",
+                radius = 8,
+                hittable = false,
+                background = theme.calendar_day_hover,
+                opacity = util.choose(cell_hover, 1, 0),
+                animate = cell_hover:map(function(hovered)
+                    return not hovered and { opacity = { duration = 150, easing = "out_cubic" } } or {}
+                end),
+            },
             text {
                 content = tostring(cell.day),
                 font = theme.font.body,
                 font_size = theme.font.md,
-                font_weight = cell.is_today and 600 or 400,
+                font_weight = 400,
                 foreground = cell.is_today and theme.calendar_today_fg or theme.color("text"),
                 opacity = cell.in_month and 1 or 0.3,
                 align_h = "center",
@@ -336,8 +336,6 @@ local weather_section = column {
     },
 }
 
-local card_anim = { duration = theme.panel.open_duration, easing = theme.panel.ease_out_expo }
-
 local calendar_card = rect {
     id = "pond_calendar_card",
     width = 264,
@@ -350,9 +348,6 @@ local calendar_card = rect {
     border_width = 1,
     border_color = theme.panel_border("panelBorder"),
     shadows = theme.front_shadows,
-    opacity = open:map(function(is_open) return is_open and 1 or 0 end),
-    scale = open:map(function(is_open) return is_open and 1 or 0.96 end),
-    origin = { x = 0, y = 0 },
     cursor = "default",
     on_click = function() end,
     accessible_name = "Calendar",
@@ -371,10 +366,6 @@ local calendar_card = rect {
         end
         return false
     end,
-    animate = {
-        opacity = card_anim,
-        scale = card_anim,
-    },
     children = {
         rect {
             width = "fill",
@@ -387,15 +378,16 @@ local calendar_card = rect {
         column {
             width = "fill",
             children = {
-                -- Header row: Month, Year + Return / Prev / Next buttons.
+                -- Header row: Month, Year + Return / Prev / Next buttons at y 13-37 (`calendar/Card.qml:49-80`).
                 row {
                     width = "fill",
-                    height = 48,
-                    padding = { left = 18, right = 12, top = 8 },
+                    height = 37,
+                    padding = { left = 18, right = 12, top = 13 },
                     align_v = "center",
                     children = {
                         text {
                             content = month_data:map(function(m) return m.title end),
+                            margin = { top = 2 },
                             font = theme.font.body,
                             font_size = theme.font.md,
                             font_weight = 500,
@@ -410,18 +402,19 @@ local calendar_card = rect {
                                 nav_button("today", icons.asset.nav_return, 14, "Return to today",
                                     month_data:map(function(m) return not m.is_current_month end),
                                     function() month_offset:set(0) end),
-                                nav_button("prev", icons.asset.nav_chevron_up, 20, "Previous month",
+                                nav_button("prev", icons.asset.nav_chevron_up, 24, "Previous month",
                                     true, function() month_offset:set(month_offset:get() - 1) end),
-                                nav_button("next", icons.asset.nav_chevron_down, 20, "Next month",
+                                nav_button("next", icons.asset.nav_chevron_down, 24, "Next month",
                                     true, function() month_offset:set(month_offset:get() + 1) end),
                             },
                         },
                     },
                 },
-                -- Weekday column headings.
+                -- Weekday column headings; the grid starts at y 76 (`calendar/Card.qml:88,118`).
                 row {
                     width = "fill",
-                    padding = { left = 10, right = 10, bottom = 6 },
+                    height = 39,
+                    padding = { left = 10, right = 10, top = 16 },
                     spacing = 2,
                     children = weekday_header,
                 },
@@ -444,8 +437,6 @@ local calendar_card = rect {
     },
 }
 
-local shown = util.linger(open, theme.panel.open_duration)
-
 return panel {
     id = "pond_calendar_popup",
     namespace = "mantle-pond-calendar",
@@ -455,7 +446,8 @@ return panel {
     exclusive_zone = false,
     width = "fill",
     height = "fill",
-    visible = shown,
+    -- Shown and hidden at once, as Pond's window (`calendar/Window.qml:14`).
+    visible = open,
     keyboard_interactivity = "on_demand",
     on_escape = ui_state.close_popup,
     child = rect {
