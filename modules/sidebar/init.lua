@@ -12,6 +12,7 @@ local notifications_card = require("modules.sidebar.notifications_card")
 local status_strip = require("modules.sidebar.status_strip")
 local screenshot_card = require("modules.sidebar.screenshot_card")
 local bottom_controls = require("modules.sidebar.bottom_controls")
+local feedback = require("modules.osd.feedback")
 
 -- Constant surface width keeps compositor resizes out of collapse transitions; transparent regions
 -- outside cards remain click-through automatically. Extra right fade width gives room for floating
@@ -58,6 +59,7 @@ return panel {
                                 media_card(output),
                                 notifications_card(output),
                                 status_strip(output),
+                                feedback.keyboard_inline(output),
                             },
                         },
                         -- Unpainted spacer: claims no input region, keeping desktop click-through.
@@ -69,6 +71,7 @@ return panel {
                             spacing = theme.sidebar.card_gap,
                             children = {
                                 screenshot_card(output),
+                                feedback.brightness_inline(output),
                                 bottom_controls(output),
                             },
                         },

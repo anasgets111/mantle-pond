@@ -24,6 +24,8 @@ local util = require("lib.util")
 
 ---@class PondModal
 ---@field kind string
+---@field showing Signal<boolean>
+---@field on_escape? fun() Escape with no field taking it; the host closes the modal without it.
 ---@field node Node
 ---@field reset_on_close ScrollSignal[]
 
@@ -146,6 +148,7 @@ local function build(opts)
 
     return {
         kind = opts.kind,
+        showing = showing,
         node = rect {
             id = opts.kind,
             width = "fill",

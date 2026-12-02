@@ -12,6 +12,7 @@ fonts {
 local audio_config = require("config.audio")
 mantle.audio:set_virtual_devices(audio_config.virtual_devices)
 
+local wallpaper = require("modules.global.wallpaper")
 local sidebar = require("modules.sidebar")
 local wifi_drawer = require("modules.drawers.wifi")
 local audio_drawer = require("modules.drawers.audio")
@@ -20,8 +21,15 @@ local calendar_popup = require("modules.popups.calendar")
 local battery_popup = require("modules.popups.battery")
 local notification_center = require("modules.popups.notification_center")
 local notification_toasts = require("modules.notification.toasts")
+local feedback = require("modules.osd.feedback")
+local polkit = require("modules.global.polkit")
+local bluetooth_pairing = require("modules.global.bluetooth_pairing")
+local lock_screen = require("modules.global.lock")
+local modal_host = require("modules.global.modal_host")
 
 return {
+    wallpaper.desktop,
+    wallpaper.overview,
     sidebar,
     wifi_drawer,
     audio_drawer,
@@ -30,4 +38,9 @@ return {
     battery_popup,
     notification_center,
     notification_toasts,
+    feedback.surface,
+    polkit,
+    bluetooth_pairing,
+    lock_screen,
+    modal_host,
 }

@@ -85,7 +85,7 @@ end
 local per_output = {}
 local wifi_open = ui_state.drawer_showing("wifi")
 local sound_open = ui_state.drawer_showing("audio")
-local settings_open = ui_state.modal_showing("settings")
+local settings_open = ui_state.settings_showing
 
 local function output_state(output)
     local entry = per_output[output]

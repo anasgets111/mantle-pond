@@ -140,6 +140,7 @@ icons.asset = {
     lock_reveal_open = svg("lock/reveal-open.svg"),
     lock_user_chevron = svg("lock/user-chevron.svg"),
     lock_wifi = svg("lock/wifi.svg"),
+    lock_moon = svg("lock/moon.png"),
 
     -- Screenshot preview
     screenshot_close = svg("screenshot/close.svg"),
@@ -238,5 +239,10 @@ icons.chevron_up = "\u{F0143}"
 icons.chevron_down = "\u{F0140}"
 icons.chevron_right = "\u{F0142}"
 icons.plus = "\u{F0415}"
+
+-- Clipboard entry kinds and session glyphs.
+icons.clip_text = "\u{F09A8}"
+icons.clip_link = "\u{F0337}"
+icons.clip_image = "\u{F02E9}"
 
 return icons

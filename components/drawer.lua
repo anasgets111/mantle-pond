@@ -49,6 +49,24 @@ function M.header(children, right)
     }
 end
 
+---@param content string|Bound
+---@param opts? { size?: number, weight?: number, font?: string, color?: Color|Bound, opacity?: number, align?: "start"|"center"|"end", visible?: boolean|Bound }
+function M.paragraph(content, opts)
+    opts = opts or {}
+    return text {
+        width = "fill",
+        content = content,
+        wrap = "word",
+        font = opts.font or theme.font.body,
+        font_size = opts.size or theme.font.md,
+        font_weight = opts.weight,
+        foreground = opts.color or theme.color("text"),
+        opacity = opts.opacity,
+        text_align = opts.align,
+        visible = opts.visible,
+    }
+end
+
 function M.detail_line(label, value)
     return column {
         width = theme.panel.field_width,

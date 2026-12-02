@@ -291,6 +291,89 @@ theme.panel = {
     ease_toggle = { 0.77, 0, 0.175, 1 },
 }
 
+-- Wallpaper ground under the sky or picture (wallpaper/desktop/Content.qml) and the niri overview blur.
+theme.wallpaper = { ground = "#0B101C", overview_blur = 32 }
+
+-- Sidebar feedback cards (BrightnessFeedback.qml, KeyboardFeedback.qml, battery/Notification.qml).
+theme.feedback = {
+    height = 36,
+    dots = 10,
+    dot_size = 6,
+    dot_gap = 5,
+    icon_size = 16,
+    icon_gap = 9,
+    slider_width = 132,
+    -- Floating cards sit this far above the screen's bottom edge.
+    float_bottom = 40,
+    -- Collapsed volume pill: right of the sidebar, level with the sound control.
+    beside_gap = 4,
+    beside_bottom = 96,
+    layout_padding = 16,
+    layout_row = 16,
+    layout_gap = 12,
+    radio = 16,
+    radio_dot = 12,
+    charger_height = 34,
+    charger_radius = 8,
+    charger_padding = 12,
+    charger_offset = 20,
+    charger_ms = 2500,
+    charging_surface = "#2E3324",
+    charging_text = theme.battery_charging,
+    unplugged_surface = "#343024",
+    unplugged_text = theme.battery_low_yellow,
+}
+
+-- Lock screen (lockscreen/frontend/Theme.qml, Layout.qml): fixed across all five themes.
+theme.lock = {
+    grid = "#F0E5FF",
+    lavender = "#D1C9FF",
+    glyph = "#643957",
+    orange = "#FF9F67",
+    error = "#F3798C",
+    success = "#CEF058",
+    power_label = "#FFC5A7",
+    battery_text = "#1D1D1D",
+    battery_track = theme.rgba_hex(0.973, 0.976, 0.976, 0.2),
+    label_size = 20,
+    edge = 10,
+    button = 80,
+    nameplate_height = 40,
+    nameplate_padding = 15,
+    battery_width = 66,
+    battery_height = 13,
+    battery_line = 2,
+    battery_pill_min = 34,
+    battery_pill_padding = 4,
+    wifi_size = 24,
+    field_width = 280,
+    -- One grid cell: the field's height and the orange enter cell beside it.
+    cell = 54,
+    caps_width = 64,
+    enter_size = 22,
+    moon_width = 1226,
+    moon_height = 376,
+    -- Sizes are on Pond's canvas: 1080 tall, at least 960 wide, scaled to fit each output.
+    canvas_height = 1080,
+    canvas_width = 960,
+    -- Pond's middle row sits 20 px above centre (y 480..560 of a 1080 canvas).
+    row_offset = -20,
+    -- Content fades out within the engine's 600 ms unlock clamp.
+    unlock_ms = 400,
+    enter_ms = 450,
+}
+
+-- Panel-width dialogs: polkit and Bluetooth pairing (bluetooth/Pairing.qml).
+theme.dialog = {
+    inset = 20,
+    bottom = 16,
+    gap = 12,
+    button_gap = 8,
+    body_opacity = 0.7,
+    meta_opacity = 0.5,
+    status_opacity = 0.6,
+}
+
 -- Centered modal geometry and motion (settings/Modal.qml, settings/Style.qml).
 theme.modal = {
     width = 580,
@@ -345,5 +428,145 @@ theme.control_shadows = shadow_layers {
     { x = 0, y = 11, blur = 23,   alpha = 0.13 },
     { x = 0, y = 9,  blur = 10,   alpha = 0.15 },
 }
+
+-- Launcher, clipboard and settings modals (Vicinae screenshots, settings/*.qml).
+theme.launcher = {
+    width = 638,
+    inset = 24,
+    search_height = 68,
+    search_size = 26,
+    card_width = 186,
+    card_height = 144,
+    card_gap = 16,
+    card_radius = 12,
+    card_inset = 20,
+    card_label = 20,
+    icon = 24,
+    search_icon = 20,
+    -- The card row sits this far under the masthead's hairline.
+    cards_top = 17,
+}
+
+theme.clipboard = {
+    width = 620,
+    list_width = 330,
+    body_height = 372,
+    row_height = 44,
+    row_radius = 10,
+    group_height = 28,
+    group_top = 8,
+    icon = 16,
+    button_height = 32,
+    preview_radius = 8,
+}
+
+theme.settings = {
+    category = 264,
+    category_gap = 10,
+    category_icon = 48,
+    inset = 30,
+    body_width = 520,
+    row_height = 51,
+    row_gap = 8,
+    -- A row's right inset when it ends in a control, and its chevron.
+    trailing_inset = 7,
+    chevron = 16,
+    keybind_row = 39,
+    switch_height = 37,
+    switch_inset = 2,
+    switch_radius = 12,
+    switch_padding = 10,
+    info_row = 52,
+    info_index = 24,
+    info_label_x = 54,
+    info_value_x = 130,
+    theme_tile = 90,
+    theme_glyph = 52,
+    theme_area = 300,
+    caption_x = 60,
+    name_x = 469,
+    caption_y = 137,
+    caption_gap = 24,
+    thumb_width = 160,
+    thumb_height = 100,
+    tray_button = 36,
+    tray_icon = 16,
+    tray_radius = 8,
+    tray_button_radius = 6,
+    tray_padding = 3,
+    tray_menu_width = 236,
+    key_height = 24,
+    key_radius = 6,
+    key_padding = 8,
+    page_max = 760,
+    info_logo = 60,
+    info_icons_width = 81,
+    info_arch_width = 151,
+    info_arch_height = 43,
+}
+
+-- Appearance theme tiles (appearance/Panel.qml): position in the 580 px card, resting turn, and each
+-- theme's identity colours, which stay fixed whichever theme is active.
+theme.theme_tiles = {
+    {
+        key = "north",
+        label = "North",
+        x = 247,
+        y = 2,
+        turn = 0,
+        hover_fill = theme.with_opacity("#B4C7E8", 0.3),
+        hover_glyph = "#B4C7E8",
+        active_fill = "#B4C7E8",
+        active_glyph = "#2F465C",
+        label_color = "#B4C7E8"
+    },
+    {
+        key = "daylight",
+        label = "Daylight",
+        x = 149,
+        y = 101,
+        turn = 0,
+        hover_glyph = "#F5E4C8",
+        active_glyph = "#FFF2DD",
+        gradient = { gradient = "linear", angle = 180, stops = { { 0, "#496070" }, { 1, "#E7BDA7" } } }
+    },
+    {
+        key = "unthemed",
+        label = "Unthemed",
+        x = 247,
+        y = 101,
+        turn = 90,
+        hover_fill = "#4C4C4C",
+        hover_glyph = "#FFFFFF",
+        active_fill = theme.rgba_hex(1, 1, 1, 0.8),
+        active_glyph = "#282828"
+    },
+    {
+        key = "hazel",
+        label = "Hazel",
+        x = 345,
+        y = 101,
+        turn = 90,
+        hover_fill = theme.with_opacity("#D3A95A", 0.3),
+        hover_glyph = "#EBC98B",
+        active_fill = "#EBC98B",
+        active_glyph = "#3C2E24",
+        label_color = "#EBC98B"
+    },
+    {
+        key = "wisteria",
+        label = "Wisteria",
+        x = 247,
+        y = 199,
+        turn = 45,
+        hover_fill = theme.with_opacity("#D1C9FF", 0.3),
+        hover_glyph = "#D1C9FF",
+        active_fill = "#D1C9FF",
+        active_glyph = "#38224D",
+        label_color = "#D1C9FF"
+    },
+}
+theme.theme_tile_rest = theme.rgba_hex(1, 1, 1, 0.1)
+theme.info_index_border = theme.rgba_hex(1, 1, 1, 0.15)
 
 return theme

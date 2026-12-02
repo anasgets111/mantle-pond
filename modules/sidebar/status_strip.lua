@@ -337,7 +337,7 @@ return function(output)
         on_click = function(_, button)
             local u = update_badge_state:get()
             if button == "right" then
-                ui_state.open_modal("settings")
+                ui_state.open_settings("system")
                 return
             end
             if u.kind == "available" then
@@ -345,7 +345,7 @@ return function(output)
             elseif u.kind == "complete" then
                 updates.dismiss()
             elseif u.kind == "restart" or u.kind == "failed" then
-                ui_state.open_modal("settings")
+                ui_state.open_settings("system")
             end
         end,
         animate = {

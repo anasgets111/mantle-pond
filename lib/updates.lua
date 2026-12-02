@@ -9,7 +9,6 @@ local icons = require("config.icons")
 local dev_tools = require("config.dev_tools")
 local model = require("lib.update_model")
 
-local KIND = "settings"
 local APP = "System Updates"
 -- Hourly, since each check is a real `-Sy` against a mirror.
 local CHECK_INTERVAL = 3600
@@ -24,7 +23,7 @@ local TONE = {
 }
 local CHECK_FAILED = "Couldn't check for updates"
 
-local panel_showing = ui.modal_showing(KIND)
+local panel_showing = ui.settings_showing
 
 -- The current or last run; see `lib/update_model.lua`.
 local run = state("updates_run", {})
@@ -264,7 +263,9 @@ end
 
 local function dismiss()
     advance(model.read(run:get()))
-    ui.close_modal(KIND)
+    if panel_showing:get() then
+        ui.active_modal:set("")
+    end
 end
 
 local function notification_action(notification, key)
@@ -272,7 +273,7 @@ local function notification_action(notification, key)
         return false
     end
     mantle.notifications:dismiss(notification.id)
-    ui.open_modal(KIND)
+    ui.open_settings("system")
     restart_asked:set(key == "restart")
     return true
 end
@@ -363,7 +364,6 @@ advance(model.tool_exit(current, current.started_at, current.tool, nil, nil, os.
 reconcile()
 
 return {
-    KIND = KIND,
     CHECK_INTERVAL = CHECK_INTERVAL,
     run = run,
     pacnew = pacnew,

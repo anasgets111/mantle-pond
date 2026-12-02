@@ -31,7 +31,8 @@ M.drawer_stack = state("pond_drawer_stack", {})
 M.active_popup = state("pond_popup", "")
 M.popup_anchor = state("pond_popup_anchor", { x = 0, y = 0, width = 156, height = 48 })
 
--- Centered modals: "launcher", "clipboard", "settings", "wallpaper_picker", or "".
+-- Centered modals: "launcher", "clipboard", "settings" (also as "wallpaper_picker" and
+-- "idle_settings", the old shell's keybind names, which open Settings on Appearance and System), or "".
 -- Kept as `"modal"` for `mantle toggle modal <kind>` keybind parity.
 M.active_modal = state("modal", "")
 
@@ -150,7 +151,9 @@ end
 
 ---@param kind string
 function M.toggle_modal(kind)
-    M.active_modal:set(M.active_modal:get() == kind and "" or kind)
+    -- Settings under any of its kinds closes from every Settings entry point.
+    local open = M.active_modal:get() == kind or (kind == "settings" and M.settings_showing:get())
+    M.active_modal:set(open and "" or kind)
 end
 
 -- Closing includes Escape, scrim click, `mantle toggle`, and replacement by another modal.
@@ -227,6 +230,52 @@ function M.drawer_selection(kind, page_name)
     end, last)
 end
 
+-- Settings pages above the hub, last on top; each settings kind opens on its own root.
+local SETTINGS_ROOTS = { settings = {}, wallpaper_picker = { "appearance" }, idle_settings = { "system" } }
+---@type StateSignal<string[]>
+M.settings_pages = state("pond_settings_pages", {})
+M.settings_showing = M.active_modal:map(function(kind)
+    return SETTINGS_ROOTS[kind] ~= nil
+end)
+
+-- A page `open_settings` asked for, seeded once the modal change's handler runs.
+local pending_page = nil
+
+M.active_modal:on_change(function(kind)
+    local root = SETTINGS_ROOTS[kind]
+    if root then
+        M.settings_pages:set(pending_page and { pending_page } or { table.unpack(root) })
+    end
+    pending_page = nil
+end)
+
+-- Settings on one page over the hub, whichever Settings kind is showing.
+---@param page? string
+function M.open_settings(page)
+    if SETTINGS_ROOTS[M.active_modal:get()] then
+        return M.settings_pages:set({ page })
+    end
+    pending_page = page
+    M.active_modal:set("settings")
+end
+
+---@param page string
+function M.push_settings_page(page)
+    local pages = { table.unpack(M.settings_pages:get()) }
+    pages[#pages + 1] = page
+    M.settings_pages:set(pages)
+end
+
+-- Back one page; from the hub, close.
+function M.pop_settings_page()
+    local pages = { table.unpack(M.settings_pages:get()) }
+    if #pages == 0 then
+        return M.active_modal:set("")
+    end
+    pages[#pages] = nil
+    M.settings_pages:set(pages)
+end
+
 function M.dismiss_all()
     M.close_drawer()
     M.close_popup()
@@ -244,5 +293,10 @@ action("popup.battery", function() M.toggle_popup("battery") end)
 action("popup.notifications", function() M.toggle_popup("notifications") end)
 action("popup.close", M.close_popup)
 action("overlay.dismiss", M.dismiss_all)
+
+action("modal.launcher", function() M.toggle_modal("launcher") end)
+action("modal.clipboard", function() M.toggle_modal("clipboard") end)
+action("modal.settings", function() M.toggle_modal("settings") end)
+action("modal.close", function() M.active_modal:set("") end)
 
 return M

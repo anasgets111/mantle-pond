@@ -21,6 +21,7 @@ end
 ---@field align_v? Align|Bound
 ---@field radius? number|Corners|Bound
 ---@field clip? "box"|"rounded"|"none"|Bound
+---@field shadows? ShadowLayer[]|Bound
 ---@field classic_color? Color|Bound Override opaque fill for `unthemed` (default `sidebarBackground`).
 ---@field hoverable? boolean|Bound Default `true`.
 ---@field hover? Signal<boolean>
@@ -82,6 +83,7 @@ return function(opts)
         align_v = opts.align_v,
         radius = opts.radius or theme.sidebar.card_radius,
         clip = opts.clip or "rounded",
+        shadows = opts.shadows,
         compositor_blur = theme.translucent,
         background = background,
         border_width = border_width,

@@ -1,0 +1,142 @@
+-- Pairing prompt for the Supervisor's `org.bluez.Agent1`, in Pond's Pair Device card (bluetooth/Pairing.qml).
+-- A device in range can raise it, so there is no scrim and no pointer grab; it takes the keyboard only
+-- for a PIN or passkey, typed into a `secure_submit` field. A code display only offers Cancel.
+local theme = require("config.theme")
+local util = require("lib.util")
+local modal = require("components.modal")
+local field = require("components.field")
+local drawer = require("components.drawer")
+
+local D = theme.dialog
+
+local request = mantle.bluetooth:map(function(bluetooth)
+    return bluetooth and bluetooth.pairing_request
+end)
+
+local function is_entry(asked)
+    return asked.kind == "pin_entry" or asked.kind == "passkey_entry"
+end
+
+local function when(predicate)
+    return request:map(function(asked)
+        return asked ~= nil and predicate(asked)
+    end)
+end
+
+-- The last request, so the card keeps its words while it fades out after the answer.
+local held = util.hold(request, false)
+
+local function from_held(read)
+    return held:map(function(asked)
+        return asked and read(asked) or ""
+    end)
+end
+
+local INSTRUCTIONS = {
+    confirm = "Confirm that this code matches the one shown on your device.",
+    authorize = "Allow this device to pair?",
+    service = "This paired device is not trusted. Allow it to connect?",
+    display = "Type this code on your Bluetooth device, then press Enter.",
+    pin_entry = "Enter the PIN for this device: letters or digits, up to 16.",
+    passkey_entry = "Enter the passkey shown on your device: up to 6 digits.",
+}
+
+-- Answers by MAC; the Supervisor ignores a yes in a request's first moments (`ACCEPT_GRACE`).
+local function answer(accept)
+    return function()
+        local asked = request:get()
+        if asked ~= nil then
+            mantle.bluetooth:answer_pairing(asked.mac, accept)
+        end
+    end
+end
+
+local showing = request:map(function(asked)
+    return asked ~= nil
+end)
+local entry = when(is_entry)
+
+-- Confirm, authorize and service answer by click; an entry submits its secure field instead.
+local accept = drawer.action_button("bt_pairing_accept", from_held(function(asked)
+    return asked.kind == "service" and "Allow" or "Pair"
+end), true, function()
+    if not is_entry(request:get() or {}) then
+        answer(true)()
+    end
+end)
+accept.visible = when(function(asked)
+    return asked.kind ~= "display"
+end)
+accept.submits_secure = entry
+
+local card = modal.card {
+    id = "pond_bt_pairing_card",
+    width = theme.panel.width,
+    radius = theme.panel.radius,
+    on_close = answer(false),
+    close_label = "Cancel",
+    body = {
+        drawer.header { drawer.title("Pair Device") },
+        column {
+            width = "fill",
+            padding = { left = D.inset, right = D.inset, bottom = D.bottom },
+            spacing = D.gap,
+            children = {
+                -- The name is the device's own choice, so the MAC stays beside it.
+                drawer.paragraph(from_held(function(asked)
+                    return asked.name ~= "" and string.format("%s (%s)", asked.name, asked.mac) or asked.mac
+                end), { weight = 500 }),
+                drawer.paragraph(from_held(function(asked)
+                    return INSTRUCTIONS[asked.kind] or ""
+                end), { opacity = D.body_opacity }),
+                drawer.paragraph(from_held(function(asked)
+                    return asked.code or ""
+                end), {
+                    size = theme.font.xl,
+                    color = theme.color("accent"),
+                    align = "center",
+                    visible = when(function(asked)
+                        return asked.code ~= nil
+                    end),
+                }),
+                field {
+                    id = "bt_pairing",
+                    placeholder = "Pairing code",
+                    accessible_name = "Bluetooth PIN or passkey",
+                    secure_submit = request:map(function(asked)
+                        if asked ~= nil and is_entry(asked) then
+                            return { capability = "bluetooth", action = "pair", name = asked.id .. "/" .. asked.mac }
+                        end
+                    end),
+                    on_cancel = answer(false),
+                    visible = entry,
+                },
+            },
+        },
+        row {
+            width = "fill",
+            padding = D.button_gap,
+            spacing = D.button_gap,
+            children = {
+                drawer.action_button("bt_pairing_cancel", "Cancel", true, answer(false)),
+                accept,
+            },
+        },
+    },
+}
+
+return panel {
+    id = "pond_bluetooth_pairing",
+    namespace = "pond-bluetooth-pairing",
+    -- One instance, on the output the compositor picks at each show.
+    output = "active",
+    layer = "overlay",
+    anchor = { top = true, bottom = true, left = true, right = true },
+    exclusive_zone = false,
+    width = "fill",
+    height = "fill",
+    visible = util.linger(showing, theme.modal.close_duration),
+    -- Exclusive while asking for a secret: the sole `secure_submit` field arms on keyboard focus.
+    keyboard_interactivity = util.choose(entry, "exclusive", "none"),
+    child = modal { kind = "bluetooth_pairing", showing = showing, card = card }.node,
+}

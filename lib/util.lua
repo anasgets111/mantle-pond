@@ -287,6 +287,16 @@ function util.fetch_json(url, on_done)
     end)
 end
 
+local PAM_ERRORS = {
+    ["authentication failed"] = "Incorrect password",
+    ["too many attempts"] = "Too many attempts. Try again later",
+}
+
+-- A lock or polkit `error` in words.
+function util.pam_error(reason)
+    return PAM_ERRORS[reason] or reason or ""
+end
+
 -- Switch to English layout (index 0) during password prompts and restore on last close.
 local layout_restore = state("pond_layout_restore", { saved = -1, count = 0 })
 

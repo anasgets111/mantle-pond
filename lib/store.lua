@@ -40,5 +40,7 @@ return persistent_table {
         screen_recorder = { audio = "desktop", quality = "high", fps = 60, container = "mp4" },
         notifications_dnd_while_sharing = true,
         idle = {},
+        -- cliphist id -> first-seen Unix time; `_` marks the first listing (entries before it are "Earlier").
+        clipboard_seen = {},
     },
 }
