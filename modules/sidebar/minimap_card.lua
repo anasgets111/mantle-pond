@@ -1,0 +1,602 @@
+-- Pond sidebar workspace minimap (`minimap/Map.qml`, `WindowIcon.qml`, `PlusButton.qml`).
+-- Supports both Niri and Hyprland via `lib/minimap.lua` (`mantle.workspaces` + `mantle.windows`).
+-- Cross-workspace window drag hides the dragged slot with `opacity = 0` to avoid engine issue #218.
+local theme = require("config.theme")
+local icons = require("config.icons")
+local ui_state = require("lib.ui_state")
+local minimap = require("lib.minimap")
+local card = require("components.card")
+
+local DRAG_THRESHOLD = 6
+
+local function window_icon_glyph(win, size)
+    if win.icon ~= "" then
+        return icon {
+            name = win.icon,
+            size = size,
+            align_h = "center",
+            align_v = "center",
+        }
+    end
+    return text {
+        content = win.glyph,
+        font = theme.font.body,
+        font_size = theme.font.xs,
+        font_weight = 600,
+        foreground = theme.color("sidebarForeground"),
+        align_h = "center",
+        align_v = "center",
+    }
+end
+
+local function window_circle(win, output, rows_sig, control_size, draggable)
+    local slot_hover = hover("pond_win_" .. output .. "_" .. win.id)
+
+    local background = computed({ slot_hover, theme.current }, function(hovered, palette)
+        return hovered and palette.workspaceControlHover or theme.with_opacity(palette.workspaceControlHover, 0)
+    end)
+
+    local border_width = slot_hover:map(function(hovered)
+        return hovered and 0 or theme.sidebar.stroke_width
+    end)
+
+    -- Keep node mounted and hittable while dragged (`opacity = 0`) so `on_drag` survives (#218).
+    local slot_opacity = minimap.drag_window:map(function(dragged)
+        return (dragged and dragged.id == win.id) and 0 or 1
+    end)
+
+    local on_drag_fn = nil
+    local on_click_fn = nil
+    if draggable then
+        local start_x, start_y = 0, 0
+        local armed = false
+        on_drag_fn = function(box, pointer, phase)
+            local cx, cy = box.x + pointer.x, box.y + pointer.y
+            if phase == "start" then
+                start_x, start_y = cx, cy
+                armed = false
+            elseif phase == "move" then
+                local dx, dy = cx - start_x, cy - start_y
+                if not armed and math.sqrt(dx * dx + dy * dy) >= DRAG_THRESHOLD then
+                    armed = true
+                    minimap.begin_drag(win, output, cx, cy)
+                end
+                if armed then
+                    minimap.update_drag(rows_sig:get(), output, cx, cy)
+                end
+            elseif phase == "end" then
+                local on_source = cx >= box.x and cx <= box.x + box.width
+                    and cy >= box.y and cy <= box.y + box.height
+                local was_armed = armed
+                armed = false
+                minimap.end_drag(win, was_armed, on_source)
+            end
+        end
+    else
+        on_click_fn = function()
+            mantle.windows:focus(win.id)
+        end
+    end
+
+    return rect {
+        id = "win_" .. win.id,
+        width = control_size,
+        height = control_size,
+        radius = control_size / 2,
+        background = background,
+        border_width = border_width,
+        border_color = theme.color("workspaceIconOutline"),
+        opacity = slot_opacity,
+        hover = slot_hover,
+        cursor = draggable and minimap.is_dragging:map(function(d)
+            return d and "grabbing" or "pointer"
+        end) or "pointer",
+        accessible_name = win.title ~= "" and win.title or win.app_id,
+        on_drag = on_drag_fn,
+        on_click = on_click_fn,
+        animate = {
+            background = { duration = theme.sidebar.hover_duration, easing = "out_cubic" },
+        },
+        children = {
+            window_icon_glyph(win, theme.workspace.icon_size),
+        },
+    }
+end
+
+local function plus_slot(ws, output, row_hover, is_empty_active, is_drop_target)
+    local btn_hover = hover("pond_plus_" .. output .. "_" .. ws.id)
+
+    local revealed = computed({ row_hover, minimap.is_dragging }, function(hovered, dragging)
+        return hovered and not dragging
+    end)
+
+    local plus_bg = computed({ btn_hover, theme.current }, function(hovered, palette)
+        return hovered and palette.workspaceControlHover or theme.transparent
+    end)
+
+    return rect {
+        width = theme.workspace.control_size,
+        height = theme.workspace.control_size,
+        children = {
+            -- Active empty workspace ring on slot 1 (`Map.qml:393-401`).
+            rect {
+                width = theme.workspace.control_size,
+                height = theme.workspace.control_size,
+                radius = theme.workspace.control_size / 2,
+                visible = is_drop_target:map(function(drop)
+                    return is_empty_active and not drop
+                end),
+                background = theme.color("workspaceLauncherActive"),
+                border_width = theme.sidebar.stroke_width,
+                border_color = theme.color("workspaceActiveRing"),
+                hittable = false,
+            },
+            -- Placeholder dot when not hovered and not empty-active.
+            rect {
+                width = theme.workspace.placeholder_dot_size,
+                height = theme.workspace.placeholder_dot_size,
+                radius = theme.workspace.placeholder_dot_size / 2,
+                align_h = "center",
+                align_v = "center",
+                visible = is_drop_target:map(function(drop)
+                    return not is_empty_active and not drop
+                end),
+                opacity = revealed:map(function(show)
+                    return show and 0 or 1
+                end),
+                background = theme.color("workspacePlaceholderColor"),
+                hittable = false,
+                animate = {
+                    opacity = { duration = theme.sidebar.hover_duration, easing = "out_cubic" },
+                },
+            },
+            -- Drop target circle while dragging a window over this row.
+            rect {
+                width = theme.workspace.control_size,
+                height = theme.workspace.control_size,
+                radius = theme.workspace.control_size / 2,
+                visible = is_drop_target,
+                background = theme.color("workspaceDropFill"),
+                border_width = 1,
+                border_color = theme.color("workspaceDropStroke"),
+                border_dash = theme.translucent:map(function(t)
+                    return t and {} or { 3, 3 }
+                end),
+                hittable = false,
+            },
+            -- Hover `+` launcher button (`PlusButton.qml`).
+            rect {
+                width = theme.workspace.control_size,
+                height = theme.workspace.control_size,
+                radius = theme.workspace.control_size / 2,
+                opacity = revealed:map(function(show)
+                    return show and 1 or 0
+                end),
+                scale = revealed:map(function(show)
+                    return show and 1 or 0.65
+                end),
+                hittable = revealed,
+                hover = btn_hover,
+                background = plus_bg,
+                border_width = btn_hover:map(function(hovered)
+                    return hovered and 0 or theme.sidebar.stroke_width
+                end),
+                border_color = theme.color("workspaceIconOutline"),
+                accessible_name = "Open launcher on workspace",
+                on_click = function()
+                    mantle.workspaces:focus(ws.id)
+                    ui_state.open_modal("launcher")
+                end,
+                animate = {
+                    opacity = { duration = theme.sidebar.hover_duration, easing = "out_cubic" },
+                    scale = { duration = theme.sidebar.hover_duration, easing = "out_cubic" },
+                    background = { duration = theme.sidebar.hover_duration, easing = "out_cubic" },
+                },
+                children = {
+                    image {
+                        source = icons.asset.nav_plus,
+                        width = theme.workspace.icon_size,
+                        height = theme.workspace.icon_size,
+                        fit = "contain",
+                        align_h = "center",
+                        align_v = "center",
+                    },
+                },
+            },
+        },
+    }
+end
+
+local function placeholder_dot_cell()
+    return rect {
+        width = theme.workspace.control_size,
+        height = theme.workspace.control_size,
+        hittable = false,
+        children = {
+            rect {
+                width = theme.workspace.placeholder_dot_size,
+                height = theme.workspace.placeholder_dot_size,
+                radius = theme.workspace.placeholder_dot_size / 2,
+                align_h = "center",
+                align_v = "center",
+                background = theme.color("workspacePlaceholderColor"),
+            },
+        },
+    }
+end
+
+local function placeholder_dot_row(index)
+    local cells = {}
+    for col = 1, theme.workspace.grid_columns do
+        cells[col] = placeholder_dot_cell()
+    end
+    return row {
+        id = "placeholder_row_" .. tostring(index),
+        width = theme.sidebar.expanded_width,
+        height = theme.workspace.control_size,
+        padding = { left = theme.workspace.content_padding, right = theme.workspace.content_padding },
+        spacing = theme.workspace.control_gap,
+        margin = { left = theme.sidebar.outer_margin },
+        hittable = false,
+        children = cells,
+    }
+end
+
+local function slice_windows(windows, cols)
+    if #windows <= cols then
+        return windows
+    end
+    local focused_idx = 1
+    for i, win in ipairs(windows) do
+        if win.focused then
+            focused_idx = i
+            break
+        end
+    end
+    local start_idx = math.max(1, math.min(focused_idx - cols + 1, #windows - cols + 1))
+    local sliced = {}
+    for i = start_idx, math.min(#windows, start_idx + cols - 1) do
+        sliced[#sliced + 1] = windows[i]
+    end
+    return sliced
+end
+
+local function expanded_workspace_row(ws, output, rows_sig, map_hover)
+    local row_hover = hover("pond_ws_row_" .. output .. "_" .. ws.id)
+    local cols = theme.workspace.grid_columns
+
+    local is_drop_target = computed({ minimap.drag_window, minimap.drag_target, minimap.drag_output },
+        function(dragged, target, drag_out)
+            return dragged ~= false and dragged ~= nil
+                and drag_out == output
+                and target == ws.id
+                and dragged.workspace_id ~= ws.id
+        end)
+
+    local indicator_bg = computed({ is_drop_target, theme.current }, function(drop, palette)
+        if ws.active or drop then
+            return palette.workspaceActiveIndicatorColor
+        end
+        return theme.with_opacity(palette.workspaceActiveIndicatorColor, 0)
+    end)
+
+    local visible_windows = slice_windows(ws.windows, cols)
+    local slots = {}
+    for _, win in ipairs(visible_windows) do
+        slots[#slots + 1] = window_circle(win, output, rows_sig, theme.workspace.control_size, true)
+    end
+    if #slots < cols then
+        local is_empty_active = #ws.windows == 0 and ws.active
+        slots[#slots + 1] = plus_slot(ws, output, row_hover, is_empty_active, is_drop_target)
+    end
+    while #slots < cols do
+        slots[#slots + 1] = placeholder_dot_cell()
+    end
+
+    local number_revealed = computed({ map_hover, minimap.is_dragging }, function(hovered, dragging)
+        return hovered or dragging
+    end)
+
+    local number_label = ws.number and tostring(ws.number) or tostring(ws.ordinal)
+
+    return rect {
+        id = "ws_row_" .. ws.id,
+        width = theme.sidebar.outer_margin + theme.sidebar.expanded_width,
+        height = theme.workspace.row_pitch,
+        hover = row_hover,
+        children = {
+            -- Active / drop-target row background pill (inside card bounds).
+            rect {
+                width = theme.sidebar.expanded_width - theme.workspace.active_indicator_inset * 2,
+                height = theme.workspace.row_pitch,
+                margin = { left = theme.sidebar.outer_margin + theme.workspace.active_indicator_inset },
+                radius = 10,
+                background = indicator_bg,
+                geometry = minimap.row_geometry(output, ws.id),
+                accessible_name = "Workspace " .. number_label,
+                on_click = function()
+                    mantle.workspaces:focus(ws.id)
+                end,
+                animate = {
+                    background = { duration = theme.sidebar.workspace_switch_duration, easing = "out_cubic" },
+                },
+            },
+            -- 3-column window icon row.
+            row {
+                width = theme.sidebar.expanded_width,
+                height = theme.workspace.control_size,
+                margin = { left = theme.sidebar.outer_margin, top = theme.workspace.row_gap / 2 },
+                padding = { left = theme.workspace.content_padding, right = theme.workspace.content_padding },
+                spacing = theme.workspace.control_gap,
+                children = slots,
+            },
+            -- Floating workspace number pill straddling the left card edge (`x = 3`).
+            rect {
+                width = 14,
+                height = 20,
+                radius = 10,
+                margin = { left = 3 },
+                align_v = "center",
+                z = 10,
+                opacity = number_revealed:map(function(show)
+                    return show and 1 or 0
+                end),
+                hittable = number_revealed,
+                background = computed({ minimap.is_dragging, theme.current }, function(dragging, palette)
+                    return dragging and palette.workspaceNumberDragBackground or palette.workspaceNumberBackground
+                end),
+                on_click = function()
+                    mantle.workspaces:focus(ws.id)
+                end,
+                animate = {
+                    opacity = { duration = theme.sidebar.hover_duration, easing = "out_cubic" },
+                },
+                children = {
+                    text {
+                        content = number_label,
+                        font = theme.font.mono,
+                        font_size = theme.font.xs,
+                        font_weight = 500,
+                        letter_spacing = 0.11,
+                        foreground = theme.color("workspaceNumberText"),
+                        align_h = "center",
+                        align_v = "center",
+                    },
+                },
+            },
+        },
+    }
+end
+
+local function collapsed_workspace_row(ws, output)
+    local row_hover = hover("pond_ws_collapsed_" .. output .. "_" .. ws.id)
+    local display_num = ws.number or ws.ordinal
+    local num_text = display_num < 10 and ("0" .. tostring(display_num)) or tostring(display_num)
+
+    local pill_bg = computed({ row_hover, theme.current }, function(hovered, palette)
+        return (ws.active or hovered) and palette.workspaceCollapsedActive or theme.transparent
+    end)
+
+    local body_children = {
+        text {
+            content = num_text,
+            font = theme.font.mono,
+            font_size = theme.font.md,
+            foreground = theme.color("sidebarForeground"),
+            opacity = ws.active and 1 or 0.5,
+            align_h = "center",
+        },
+    }
+
+    if ws.active and #ws.windows > 0 then
+        local win_nodes = {}
+        for i, win in ipairs(ws.windows) do
+            win_nodes[i] = window_circle(win, output, nil, theme.workspace.collapsed_control_size, false)
+        end
+        body_children[#body_children + 1] = column {
+            spacing = theme.workspace.collapsed_control_gap,
+            align_h = "center",
+            margin = { top = 6 },
+            children = win_nodes,
+        }
+    elseif not ws.active and #ws.windows > 0 then
+        local dots = {}
+        local dot_count = math.min(4, #ws.windows)
+        for i = 1, dot_count do
+            local win = ws.windows[i]
+            dots[i] = rect {
+                width = 4,
+                height = 4,
+                radius = 2,
+                background = win.urgent and theme.color("accent") or theme.color("sidebarForeground"),
+                opacity = win.urgent and 1 or 0.65,
+            }
+        end
+        body_children[#body_children + 1] = row {
+            spacing = 2,
+            align_h = "center",
+            margin = { top = 4 },
+            children = dots,
+        }
+    end
+
+    local parts = {
+        rect {
+            width = theme.sidebar.collapsed_width - 8,
+            min_height = 41,
+            padding = { top = 8, bottom = 8 },
+            radius = 12,
+            align_h = "center",
+            background = pill_bg,
+            hover = row_hover,
+            accessible_name = "Workspace " .. num_text,
+            on_click = function()
+                mantle.workspaces:focus(ws.id)
+            end,
+            animate = {
+                background = { duration = theme.sidebar.workspace_switch_duration, easing = "out_cubic" },
+            },
+            children = {
+                column {
+                    width = "fill",
+                    align_h = "center",
+                    align_v = "center",
+                    children = body_children,
+                },
+            },
+        },
+    }
+
+    if not ws.is_last then
+        parts[#parts + 1] = rect {
+            width = 16,
+            height = 1,
+            margin = { top = 4, bottom = 4 },
+            align_h = "center",
+            background = theme.color("sidebarDivider"),
+        }
+    end
+
+    return column {
+        id = "ws_col_" .. ws.id,
+        width = theme.sidebar.collapsed_width,
+        align_h = "center",
+        children = parts,
+    }
+end
+
+local M = {}
+
+---@param output string
+---@return Node
+function M.card(output)
+    local expanded = ui_state.sidebar_expanded
+    local rows_sig = minimap.rows_for(output)
+    local map_hover = hover("pond_minimap_" .. output)
+    local collapsed_scroll = scroll("pond_minimap_collapsed_scroll_" .. output)
+
+    local pad_rows = rows_sig:map(function(rows)
+        local missing = math.max(0, theme.workspace.grid_min_rows - #rows)
+        local out = {}
+        for i = 1, missing do
+            out[i] = i
+        end
+        return out
+    end)
+
+    -- Expanded wrapper spans `outer_margin + expanded_width` so workspace number pills can straddle
+    -- the card's left edge without being clipped.
+    local expanded_layer = rect {
+        width = theme.sidebar.outer_margin + theme.sidebar.expanded_width,
+        visible = expanded,
+        hover = map_hover,
+        children = {
+            -- Background card sitting at `x = outer_margin` (10px).
+            card {
+                id = "pond_minimap_bg_" .. output,
+                width = theme.sidebar.expanded_width,
+                height = "fill",
+                min_height = theme.workspace.grid_min_height,
+                margin = { left = theme.sidebar.outer_margin },
+                radius = theme.translucent:map(function(t)
+                    return t and 12 or theme.sidebar.card_radius
+                end),
+                hoverable = false,
+            },
+            -- Interactive workspace rows + placeholder dot rows layered over the card.
+            column {
+                width = "fill",
+                padding = { top = theme.workspace.row_gap / 2, bottom = theme.workspace.row_gap / 2 },
+                children = {
+                    list {
+                        direction = "vertical",
+                        width = "fill",
+                        items = rows_sig,
+                        key = function(ws)
+                            return ws.id
+                        end,
+                        each = function(ws)
+                            return expanded_workspace_row(ws, output, rows_sig, map_hover)
+                        end,
+                    },
+                    list {
+                        direction = "vertical",
+                        width = "fill",
+                        visible = pad_rows:map(function(items)
+                            return #items > 0
+                        end),
+                        spacing = theme.workspace.row_gap,
+                        margin = { top = theme.workspace.row_gap / 2 },
+                        items = pad_rows,
+                        key = function(index)
+                            return "pad_" .. tostring(index)
+                        end,
+                        each = placeholder_dot_row,
+                    },
+                },
+            },
+        },
+    }
+
+    -- Collapsed numbered strip card (48px wide, placed at `x = outer_margin`).
+    local collapsed_layer = card {
+        id = "pond_minimap_collapsed_" .. output,
+        width = theme.sidebar.collapsed_width,
+        margin = { left = theme.sidebar.outer_margin },
+        padding = { top = 4, bottom = 4 },
+        visible = expanded:map(function(exp)
+            return not exp
+        end),
+        hoverable = false,
+        child = list {
+            direction = "vertical",
+            width = "fill",
+            max_height = 512,
+            scroll = collapsed_scroll,
+            items = rows_sig,
+            key = function(ws)
+                return ws.id
+            end,
+            each = function(ws)
+                return collapsed_workspace_row(ws, output)
+            end,
+        },
+    }
+
+    return rect {
+        id = "pond_minimap_host_" .. output,
+        children = { expanded_layer, collapsed_layer },
+    }
+end
+
+--- Floating lifted window circle shown while dragging across workspaces.
+---@param output string
+---@return Node
+function M.drag_ghost(output)
+    local visible = computed({ minimap.drag_window, minimap.drag_output }, function(win, drag_out)
+        return win ~= false and win ~= nil and drag_out == output
+    end)
+
+    return rect {
+        id = "pond_minimap_ghost_" .. output,
+        width = theme.workspace.control_size,
+        height = theme.workspace.control_size,
+        radius = theme.workspace.control_size / 2,
+        z = 100,
+        hittable = false,
+        visible = visible,
+        translate = minimap.drag_pos,
+        background = theme.color("workspaceDragBackground"),
+        border_width = theme.sidebar.stroke_width,
+        border_color = theme.color("accent"),
+        shadows = theme.control_shadows,
+        children = minimap.drag_window:map(function(win)
+            if not win then
+                return {}
+            end
+            return { window_icon_glyph(win, theme.workspace.icon_size + 2) }
+        end),
+    }
+end
+
+return M

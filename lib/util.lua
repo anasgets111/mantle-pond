@@ -1,0 +1,322 @@
+-- Shared node-free helpers carried from `mantle/lib/util.lua` and adapted for Pond themes.
+local icons = require("config.icons")
+local theme = require("config.theme")
+
+local util = {}
+
+local function try(read, value)
+    if value ~= nil then
+        return pcall(read, value)
+    end
+end
+
+-- Unhydrated reads show "--"; failed reads show "!".
+function util.label(signal, read)
+    return signal:map(function(value)
+        local ok, text = try(read, value)
+        return ok == false and "!" or (ok and text) or "--"
+    end)
+end
+
+--- `fn` mapped over a signal, or applied once to a plain value.
+---@param value any
+---@param fn fun(value: any): any
+---@return any
+function util.lift(value, fn)
+    if type(value) == "userdata" then
+        return value:map(fn)
+    end
+    return fn(value)
+end
+
+-- `yes` must be truthy, matching Lua's `on and yes or no` idiom.
+function util.choose(value, yes, no)
+    return util.lift(value, function(on)
+        return on and yes or no
+    end)
+end
+
+function util.find(items, predicate)
+    for _, item in ipairs(items or {}) do
+        if predicate(item) then
+            return item
+        end
+    end
+end
+
+function util.filter(items, predicate)
+    local kept = {}
+    for _, item in ipairs(items or {}) do
+        if predicate(item) then
+            kept[#kept + 1] = item
+        end
+    end
+    return kept
+end
+
+function util.chunk(items, size)
+    local rows = {}
+    for at = 1, #items, size do
+        rows[#rows + 1] = { table.unpack(items, at, math.min(at + size - 1, #items)) }
+    end
+    return rows
+end
+
+---@param label string|Bound
+---@return TextRun[]|Bound
+function util.bold(label)
+    return util.lift(label, function(shown)
+        return { { text = shown, bold = true } }
+    end)
+end
+
+---@param on Signal<boolean>
+---@param label string
+function util.bold_when(on, label)
+    return on:map(function(enabled)
+        return enabled and util.bold(label) or label
+    end)
+end
+
+---@param first table|nil
+---@param second table|nil
+---@return table
+function util.concat(first, second)
+    first, second = first or {}, second or {}
+    return table.move(second, 1, #second, #first + 1, table.move(first, 1, #first, 1, {}))
+end
+
+-- Copy-on-write triggers a push without mutating a value under an unfinished resolve.
+function util.with(source, key, value)
+    local copy = {}
+    for name, held in pairs(type(source) == "table" and source or {}) do
+        copy[name] = held
+    end
+    copy[key] = value
+    return copy
+end
+
+function util.battery_is_draining(battery_state)
+    return battery_state == "discharging" or battery_state == "empty"
+end
+
+util.battery_thresholds = { low = 20, critical = 10, suspend = 8 }
+
+function util.battery_at_most(battery, percent)
+    return battery ~= nil and battery.present and util.battery_is_draining(battery.state)
+        and battery.percent <= percent
+end
+
+function util.battery_glyph(battery)
+    if battery == nil or not battery.present then
+        return icons.battery_ac
+    end
+    if battery.state == "pending_charge" then
+        return icons.battery_pending
+    end
+    if battery.state == "charging" or battery.state == "fully_charged" then
+        return icons.battery_ac
+    end
+    local bucket = math.floor((battery.percent or 0) / 20) + 1
+    return icons.battery_levels[math.max(1, math.min(5, bucket))]
+end
+
+function util.app_entry(applications, app_id)
+    local by_app_id = applications and applications.by_app_id
+    if by_app_id == nil or app_id == nil or app_id == "" then
+        return nil
+    end
+    local index = by_app_id[app_id] or by_app_id[string.lower(app_id)]
+    return index and applications.entries[index]
+end
+
+function util.app_icon(entry)
+    return mantle.applications:map(function(applications)
+        local app = util.app_entry(applications, entry.app_id)
+        return (app and app.icon) or ""
+    end, "")
+end
+
+-- Noon today: changes once per day, so readers re-resolve at midnight rather than every second.
+local function noon(time)
+    local now = os.date("*t", time)
+    return os.time({ year = now.year, month = now.month, day = now.day, hour = 12 })
+end
+util.today = mantle.clock:map(function(clock)
+    return noon(clock.time)
+end, noon())
+
+-- Minute-granular tick so clocks and relative timestamps re-resolve once per minute.
+util.minute = mantle.clock:map(function(clock)
+    return clock.time // 60
+end, os.time() // 60)
+
+function util.primary_wifi(network)
+    return network and network.wifi_devices[1] or {}
+end
+
+function util.signal_tier(strength)
+    local percent = strength or 0
+    return percent >= 95 and 4 or percent >= 80 and 3 or percent >= 50 and 2 or 1
+end
+
+function util.network_glyph(network)
+    if network == nil then
+        return icons.wifi_none
+    end
+    if network.ssid == "Ethernet" then
+        return icons.ethernet
+    end
+    if not network.networking_enabled or not network.wifi_enabled then
+        return icons.wifi_off
+    end
+    if network.ssid == nil then
+        return icons.wifi_none
+    end
+    return icons.wifi[util.signal_tier(util.primary_wifi(network).strength)]
+end
+
+function util.sorted_devices(devices)
+    local out, keys = {}, {}
+    for i, device in ipairs(devices or {}) do
+        out[i] = device
+        keys[device] = (device.name ~= "" and device.name:lower() or device.mac) .. "\0" .. device.mac
+    end
+    table.sort(out, function(left, right)
+        return keys[left] < keys[right]
+    end)
+    return out
+end
+
+---@param ap AccessPointInfo?
+---@param palette? table Active Pond palette (defaults to `theme.current:get()`).
+---@return string?
+---@return Color
+function util.band_of(ap, palette)
+    local colors = palette or theme.current:get()
+    local number = ap and ap.band and ap.band:match("^[%d%.]+")
+    if number == "6" then
+        return "6G", theme.enabled_mark
+    elseif number == "5" then
+        return "5G", colors.accent
+    elseif number == "2.4" then
+        return "2.4", colors.text
+    end
+    return nil, colors.text
+end
+
+---@param network NetworkState?
+---@return AccessPointInfo?
+function util.active_access_point(network)
+    local wifi = util.primary_wifi(network)
+    return util.find(wifi.available_networks or {}, function(ap)
+        return ap.active
+    end)
+end
+
+function util.hold(signal, initial)
+    local last = initial == nil and "" or initial
+    return signal:map(function(value)
+        last = value ~= nil and value ~= "" and value or last
+        return last
+    end)
+end
+
+function util.shown_when(signal, predicate)
+    return signal:map(function(value)
+        local ok, shown = try(predicate, value)
+        return ok and shown or false
+    end)
+end
+
+function util.fit_height(items, budget, spacing, height_of)
+    local total = 0
+    for index, item in ipairs(items) do
+        local grown = total + (index > 1 and spacing or 0) + height_of(item)
+        if grown > budget then
+            break
+        end
+        total = grown
+    end
+    return total
+end
+
+-- Keep a surface or node mapped through its exit tween.
+function util.linger(signal, ms)
+    return computed({ signal, delay(signal, ms) }, function(now, was)
+        return now == true or was == true
+    end)
+end
+
+function util.read_bool(value, read)
+    local ok, result = try(read, value)
+    return ok == true and result == true
+end
+
+function util.trim(text)
+    return (tostring(text or ""):gsub("^%s+", ""):gsub("%s+$", ""))
+end
+
+function util.thousands(formatted)
+    local sign, digits, rest = formatted:match("^(%-?)(%d+)(.*)$")
+    if not digits then
+        return formatted
+    end
+    local grouped = digits:reverse():gsub("(%d%d%d)", "%1,"):reverse():gsub("^,", "")
+    return sign .. grouped .. rest
+end
+
+local BYTE_UNITS = { "B", "KiB", "MiB", "GiB" }
+function util.bytes(count)
+    local size, unit = count, 1
+    while size >= 1024 and unit < #BYTE_UNITS do
+        size, unit = size / 1024, unit + 1
+    end
+    return string.format(unit == 1 and "%d %s" or "%.1f %s", size, BYTE_UNITS[unit])
+end
+
+function util.stamp(at, now)
+    local same_day = os.date("%Y%j", at) == os.date("%Y%j", now)
+    return os.date(same_day and "%I:%M %p" or "%b %d, %I:%M %p", at)
+end
+
+function util.fetch_json(url, on_done)
+    process.capture("curl", { "-fsS", "--max-time", "5", url }, function(body, code)
+        local decoded = code == 0 and json.decode(body) or nil
+        on_done(type(decoded) == "table" and decoded or nil, code)
+    end)
+end
+
+-- Switch to English layout (index 0) during password prompts and restore on last close.
+local layout_restore = state("pond_layout_restore", { saved = -1, count = 0 })
+
+function util.auto_english_layout(capability)
+    capability:on_change(function(current, previous)
+        local now = current ~= nil and current.active
+        local was = previous ~= nil and previous.active
+        local held = layout_restore:get()
+        local saved, count = held.saved, held.count
+        if now and not was then
+            if count == 0 then
+                local keyboard = mantle.keyboard:get()
+                local index = keyboard and keyboard.active_layout_index or 0
+                saved = index > 0 and index or -1
+                if index > 0 then
+                    mantle.keyboard:switch_layout(0)
+                end
+            end
+            count = count + 1
+        elseif was and not now then
+            count = math.max(0, count - 1)
+            if count == 0 and saved >= 0 then
+                mantle.keyboard:switch_layout(saved)
+                saved = -1
+            end
+        else
+            return
+        end
+        layout_restore:set({ saved = saved, count = count })
+    end)
+end
+
+return util
