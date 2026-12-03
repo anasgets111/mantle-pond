@@ -249,7 +249,8 @@ local settings = {
         children = computed({ hub_shown, page_shown }, function(hub_on, page_on)
             local layers = {}
             if hub_on then
-                layers[1], layers[2] = hub, tray_layer
+                -- The full-screen tray layer sits under the hub so it never takes the cards' clicks.
+                layers[1], layers[2] = tray_layer, hub
             end
             layers[#layers + 1] = page_on and page_layer or nil
             return layers
