@@ -337,11 +337,12 @@ local function build_nearby_page()
                     fit = "contain",
                     align_v = "center",
                 },
-            }, 48),
+            }, 48, 64),
             drawer.divider(),
+            -- `Nearby.qml`: divider at 63.5, list from y 68.
             column {
                 width = "fill",
-                padding = { left = 8, right = 8, top = 8, bottom = 8 },
+                padding = { left = 8, right = 8, top = 3, bottom = 8 },
                 children = {
                     list {
                         width = theme.panel.row_width,
@@ -355,7 +356,7 @@ local function build_nearby_page()
                         content = empty_text,
                         visible = nearby_items:map(function(items) return #items == 0 end),
                         width = theme.panel.field_width,
-                        margin = { left = 12, top = 12, bottom = 12 },
+                        margin = { left = 12, top = 16, bottom = 12 },
                         wrap = "word",
                         font = theme.font.body,
                         font_size = theme.font.md,

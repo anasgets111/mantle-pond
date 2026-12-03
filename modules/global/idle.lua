@@ -8,6 +8,11 @@
 local idle = require("lib.idle")
 local store = require("lib.store")
 local compositor = require("lib.compositor")
+local util = require("lib.util")
+
+-- Pond's `IdleFade.qml`: the screens fade to black over the last 5 s before the displays go off.
+local FADE_MS = 5000
+local fading = state("idle_fading", false)
 
 -- Display power and keyboard backlight move together: a lit keyboard under a dark screen means
 -- blanking stopped halfway.
@@ -50,6 +55,7 @@ end, function(cause)
     idle.since:set(0)
     idle.armed_at:set({})
     idle.fired_at:set({})
+    fading:set(false)
 end)
 
 -- Once a second, on the tick the bar clock already uses. Not a scheduler: find the stage armed
@@ -62,6 +68,7 @@ mantle.clock:on_change(function(system)
     end
     local settings = idle.read(store.idle:get())
     if not settings.enabled or idle.sleep_held(settings, mantle.idle:get()) then
+        fading:set(false)
         -- Clear on the way out: disabling automation or a sleep hold mid-countdown must not leave
         -- a stamp that makes resuming pick up from where it stopped rather than from now.
         if next(idle.armed_at:get()) ~= nil or next(idle.fired_at:get()) ~= nil then
@@ -89,6 +96,8 @@ mantle.clock:on_change(function(system)
         next_stamps[armed.key] = stamps[armed.key] or math.max(system.monotonic, since)
     end
     idle.armed_at:set(next_stamps)
+    fading:set(armed ~= nil and armed.key == "dpms"
+        and system.monotonic - next_stamps.dpms >= armed.delay - FADE_MS / 1000)
 
     if armed and system.monotonic - next_stamps[armed.key] >= armed.delay then
         -- Fire once per arming. A stage with `done` is walked past next tick; a terminal stage
@@ -104,3 +113,28 @@ end)
 -- a settings change drops the capture hold mid-call.
 mantle.privacy:on_change(idle.sync_inhibit)
 store.idle:on_change(idle.sync_inhibit)
+
+-- Click-through and gone at the first input, which resumes idle.
+return panel {
+    id = "pond_idle_fade",
+    namespace = "mantle-pond-idle-fade",
+    layer = "overlay",
+    anchor = { top = true, bottom = true, left = true, right = true },
+    exclusive_zone = "ignore",
+    width = "fill",
+    height = "fill",
+    -- Held a moment past the fade so the node drops to 0 and the next fade starts from there.
+    visible = util.linger(fading, 100),
+    child = rect {
+        width = "fill",
+        height = "fill",
+        hittable = false,
+        background = "#000000",
+        opacity = util.choose(fading, 1, 0),
+        animate = {
+            opacity = fading:map(function(on)
+                return on and { duration = FADE_MS, easing = "linear", from = 0 } or { duration = 1 }
+            end),
+        },
+    },
+}

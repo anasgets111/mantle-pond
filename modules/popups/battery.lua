@@ -1,7 +1,6 @@
 -- Pond side battery & power profile popup (`battery/{Card,Window,PowerProfileButton,State}.qml`).
 local theme = require("config.theme")
 local icons = require("config.icons")
-local util = require("lib.util")
 local ui_state = require("lib.ui_state")
 local disclosure = require("lib.disclosure")
 local scrim = require("components.scrim")
@@ -176,8 +175,6 @@ local has_peripherals = power_model:map(function(m)
     return #m.peripherals > 0
 end)
 
-local card_anim = { duration = theme.panel.open_duration, easing = theme.panel.ease_out_expo }
-
 local battery_card = rect {
     id = "pond_battery_card",
     width = 280,
@@ -190,15 +187,8 @@ local battery_card = rect {
     border_width = 1,
     border_color = theme.panel_border("panelBorder"),
     shadows = theme.front_shadows,
-    opacity = open:map(function(is_open) return is_open and 1 or 0 end),
-    scale = open:map(function(is_open) return is_open and 1 or 0.96 end),
-    origin = { x = 0, y = 0 },
     cursor = "default",
     on_click = function() end,
-    animate = {
-        opacity = card_anim,
-        scale = card_anim,
-    },
     children = {
         rect {
             width = "fill",
@@ -420,8 +410,6 @@ local battery_card = rect {
     },
 }
 
-local shown = util.linger(open, theme.panel.open_duration)
-
 return panel {
     id = "pond_battery_popup",
     namespace = "mantle-pond-battery",
@@ -431,7 +419,8 @@ return panel {
     exclusive_zone = false,
     width = "fill",
     height = "fill",
-    visible = shown,
+    -- Pond's `battery/Window.qml` maps and unmaps with no motion.
+    visible = open,
     keyboard_interactivity = "on_demand",
     on_escape = ui_state.close_popup,
     child = rect {

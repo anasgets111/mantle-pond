@@ -60,7 +60,7 @@ M.active_drawer = state("pond_drawer", "")
 ---@type StateSignal<DrawerEntry[]>
 M.drawer_stack = state("pond_drawer_stack", {})
 
--- Side popups anchored to top sidebar cards: "calendar", "battery", "notifications", or "".
+-- Side popups anchored to top sidebar cards: "calendar", "battery", "notifications", "updates", or "".
 M.active_popup = state("pond_popup", "")
 M.popup_anchor = state("pond_popup_anchor", { x = 0, y = 0, width = 156, height = 48 })
 

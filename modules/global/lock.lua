@@ -16,16 +16,12 @@ local L = theme.lock
 mantle.lock:set_unlock_animation(L.unlock_ms)
 util.auto_english_layout(mantle.lock)
 
--- A wrong password shakes the field left and right, damping out.
-local SHAKE = {
-    duration = 60,
-    easing = "in_out_quad",
-    keyframes = { { x = 0 }, { x = -10 }, { x = 10 }, { x = -6 }, { x = 6 }, { x = -2 }, { x = 0 } },
-}
-
 -- The subtree survives unlock; both entry and exit need an explicit target.
 local up = mantle.lock:map(function(lock)
     return lock.active and not lock.unlocking
+end, false)
+local locked = mantle.lock:map(function(lock)
+    return lock.active
 end, false)
 
 -- Pond's reveal toggle. Every lock starts masked, and each attempt's end masks again; the engine
@@ -44,11 +40,11 @@ end, true)
 local failed = mantle.lock:map(function(lock)
     return lock.active and not lock.authenticating and not lock.unlocking and lock.error ~= ""
 end, false)
--- Each failure ends an attempt, so the falling edge of `authenticating` replays the shake.
-local shaking = computed({
+-- Each failure ends an attempt, so the falling edge of `authenticating` refills the field red.
+local flashing = computed({
     pulse(mantle.lock:map(function(lock)
         return lock.authenticating
-    end, false), SHAKE.duration * #SHAKE.keyframes),
+    end, false), L.error_hold_ms),
     failed,
 }, function(fresh, error_shown)
     return fresh and error_shown
@@ -238,14 +234,12 @@ end
 local function password_field()
     return row {
         align_v = "center",
-        translate = { x = 0, y = 0 },
-        animate = shaking:map(function(on)
-            return { translate = on and SHAKE or nil }
-        end),
         children = {
             rect {
                 width = L.field_width,
                 height = L.cell,
+                -- Pond's cells pop red one by one, then clear cell by cell (`GridState.js`).
+                background = util.choose(flashing, L.error, theme.with_opacity(L.error, 0)),
                 border_width = 1,
                 border_color = computed({ failed, mantle.lock }, function(error_shown, lock)
                     if lock and lock.unlocking then
@@ -253,7 +247,12 @@ local function password_field()
                     end
                     return error_shown and L.error or L.grid
                 end),
-                animate = { border_color = theme.panel.control_duration },
+                animate = {
+                    border_color = theme.panel.control_duration,
+                    background = flashing:map(function(on)
+                        return { duration = on and L.error_fill_ms or L.error_clear_ms, easing = "linear" }
+                    end),
+                },
                 children = {
                     -- Passwords stay in the native buffer: never attach `on_change` or `on_submit`.
                     textfield {
@@ -358,29 +357,35 @@ local function canvas_of(output)
     end)
 end
 
+-- A box laid out on `canvas`, scaled onto the output.
+local function on_canvas(canvas, props)
+    props.width = canvas:map(function(c) return c.width end)
+    props.height = canvas:map(function(c) return c.height end)
+    props.origin = { x = 0, y = 0 }
+    props.scale = canvas:map(function(c) return c.scale end)
+    props.translate = canvas:map(function(c) return { x = 0, y = c.y } end)
+    return rect(props)
+end
+
+local function moon()
+    return image {
+        source = icons.asset.lock_moon,
+        width = L.moon_width,
+        height = L.moon_height,
+        fit = "contain",
+        align_h = "center",
+        align_v = "end",
+    }
+end
+
 local function content(output)
     local canvas = canvas_of(output)
-    return rect {
-        width = canvas:map(function(c) return c.width end),
-        height = canvas:map(function(c) return c.height end),
-        origin = { x = 0, y = 0 },
-        scale = canvas:map(function(c) return c.scale end),
-        translate = canvas:map(function(c) return { x = 0, y = c.y } end),
-        opacity = util.choose(up, 1, 0),
-        animate = up:map(function(on)
-            return {
-                opacity = { duration = on and L.enter_ms or L.unlock_ms, easing = "out_cubic", from = 0 },
-            }
-        end),
+    -- Fades in on lock; it stays through the success hold, and the reveal overlay takes over at release.
+    return on_canvas(canvas, {
+        opacity = util.choose(locked, 1, 0),
+        animate = { opacity = { duration = L.enter_ms, easing = "out_cubic", from = 0 } },
         children = {
-            image {
-                source = icons.asset.lock_moon,
-                width = L.moon_width,
-                height = L.moon_height,
-                fit = "contain",
-                align_h = "center",
-                align_v = "end",
-            },
+            moon(),
             rect {
                 height = L.nameplate_height,
                 align_h = "center",
@@ -446,10 +451,77 @@ local function content(output)
             caps_row(),
             power_menu(output),
         },
+    })
+end
+
+local function sky(props)
+    props.source = wallpaper.SKY_SHADER
+    props.params = sky_state.params
+    return shader(props)
+end
+
+-- Pond's unlock reveal (`session/Transition.qml`): the session lock hides every client until it is
+-- released, so a click-through overlay maps beneath the lock while it unlocks and, once released,
+-- drops its sky quadrants top left, bottom left, bottom right, top right. Shown only for the
+-- unlock window plus the reveal, so it cannot outstay it.
+local unlocking = mantle.lock:map(function(lock)
+    return lock.unlocking
+end, false)
+local revealing = pulse(locked, 4 * L.reveal_step_ms)
+-- Only the drop waits its step: a cover kept from the last unlock returns at once.
+local function drop_after(ms, duration)
+    return locked:map(function(on)
+        return { opacity = { duration = duration, delay = on and 0 or ms } }
+    end)
+end
+local QUADRANTS = { { "start", "start" }, { "start", "end" }, { "end", "end" }, { "end", "start" } }
+
+local function percent(fraction)
+    return string.format("%.4f%%", fraction * 100)
+end
+
+-- Each quadrant clips a whole-output sky pinned to its own corner of the output.
+local function quadrant(step, h, v)
+    local w = h == "start" and L.split_x or 1 - L.split_x
+    local tall = v == "start" and L.split_y or 1 - L.split_y
+    return rect {
+        width = percent(w),
+        height = percent(tall),
+        align_h = h,
+        align_v = v,
+        clip = "box",
+        opacity = util.choose(locked, 1, 0),
+        animate = drop_after((step - 1) * L.reveal_step_ms, 1),
+        children = { sky { width = percent(1 / w), height = percent(1 / tall), align_h = h, align_v = v } },
     }
 end
 
-return lock {
+local reveal = panel {
+    id = "pond_lock_reveal",
+    namespace = "mantle-pond-lock-reveal",
+    layer = "overlay",
+    anchor = { top = true, bottom = true, left = true, right = true },
+    exclusive_zone = "ignore",
+    width = "fill",
+    height = "fill",
+    visible = computed({ unlocking, locked, revealing }, function(exiting, up_now, fresh)
+        return exiting or (not up_now and fresh)
+    end),
+    child = function(output)
+        local children = {}
+        for step, corner in ipairs(QUADRANTS) do
+            children[step] = quadrant(step, corner[1], corner[2])
+        end
+        children[#children + 1] = on_canvas(canvas_of(output), {
+            opacity = util.choose(locked, 1, 0),
+            animate = drop_after(2 * L.reveal_step_ms, L.moon_fade_ms),
+            children = { moon() },
+        })
+        return rect { width = "fill", height = "fill", hittable = false, children = children }
+    end,
+}
+
+local screen = lock {
     id = "pond_lock",
     -- Opaque through the exit: `ext_session_lock_v1` hides every client and niri paints red beneath.
     background = theme.wallpaper.ground,
@@ -459,14 +531,11 @@ return lock {
             height = "fill",
             background = theme.wallpaper.ground,
             children = {
-                shader {
-                    width = "fill",
-                    height = "fill",
-                    source = wallpaper.SKY_SHADER,
-                    params = sky_state.params,
-                },
+                sky { width = "fill", height = "fill" },
                 content(output),
             },
         }
     end,
 }
+
+return { screen = screen, reveal = reveal }

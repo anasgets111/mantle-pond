@@ -50,14 +50,68 @@ local function layer(fill, border, opacity)
     }
 end
 
-local function category(entry)
+-- Shuffled reveal ranks over Pond's eight slots (four cards, then its session column); a card shows
+-- once the reveal step reaches its rank, one step per `stagger_interval` (`Window.qml`).
+-- ponytail: ranks still count the four session buttons the port leaves out, so Pond's per-card
+-- delays hold and some steps reveal nothing.
+local SLOTS = #CATEGORIES + 4
+local MS = theme.modal.close_duration
+local showing = ui_state.settings_showing
+local top = ui_state.settings_pages:map(function(pages) return pages[#pages] or "" end)
+-- The hub shows under an empty stack, a page over the rest (`cardsOpen`, `modalOpen`).
+local cards_open = computed({ showing, top }, function(on, page) return on and page == "" end, false)
+local modal_open = computed({ showing, top }, function(on, page) return on and page ~= "" end, false)
+
+-- Reshuffled as the hub opens: `cards_open` also re-resolves to the same value when the stack does.
+local order, was_open = {}, false
+local ranks = cards_open:map(function(on)
+    if on and not was_open then
+        order = {}
+        for slot = 1, SLOTS do
+            order[slot] = slot - 1
+        end
+        for slot = SLOTS, 2, -1 do
+            local other = math.random(slot)
+            order[slot], order[other] = order[other], order[slot]
+        end
+    end
+    was_open = on
+    return order
+end)
+local steps = { [0] = cards_open }
+for step = 1, SLOTS - 1 do
+    steps[step] = delay(cards_open, step * theme.modal.stagger_interval)
+end
+
+local function revealed(slot)
+    return computed({ cards_open, ranks, table.unpack(steps, 0, SLOTS - 1) }, function(on, order, ...)
+        return on and select(order[slot] + 1, ...) == true
+    end, false)
+end
+
+-- `CategoryButton.qml`: 0.86 and transparent until revealed, 32 ms in, 180 ms out.
+local function reveal_entry(shown, from)
+    return {
+        duration = shown:map(function(on) return on and theme.modal.reveal_duration or MS end),
+        easing = "out_cubic",
+        from = from,
+    }
+end
+
+local function category(entry, slot)
     local card_hover = hover("pond_settings_" .. entry.label)
+    local shown = revealed(slot)
     return rect {
         width = S.category,
         height = S.category,
         radius = theme.modal.category_radius,
         clip = "rounded",
-        compositor_blur = theme.translucent,
+        -- A blur region cannot fade: it waits for the reveal, as Pond's `blurRegion` does.
+        compositor_blur = computed({ theme.translucent, shown }, function(on, up) return on and up end, false),
+        opacity = util.choose(shown, 1, 0),
+        scale = util.choose(shown, 1, 0.86),
+        animate = { opacity = reveal_entry(shown, 0), scale = reveal_entry(shown, 0.86) },
+        hittable = shown,
         hover = card_hover,
         cursor = "pointer",
         accessible_name = entry.label,
@@ -101,20 +155,12 @@ end
 
 local cells = {}
 for index, entry in ipairs(CATEGORIES) do
-    cells[index] = category(entry)
+    cells[index] = category(entry, index)
 end
 
 local function back()
     ui_state.pop_settings_page()
 end
-
-local hub = column {
-    spacing = S.category_gap,
-    children = {
-        row { spacing = S.category_gap, children = { cells[1], cells[2] } },
-        row { spacing = S.category_gap, children = { cells[3], cells[4] } },
-    },
-}
 
 -- Pages are built once; the top of the stack picks which one shows.
 local page_nodes = {}
@@ -129,25 +175,84 @@ for name, page in pairs(PAGES) do
         shadow = false,
         body_top = page.body_top,
         body = page.body,
+        overlay = page.overlay,
     }
     page_scrolls[#page_scrolls + 1] = page.scroll
 end
 
-local settings = modal {
+-- Pond's `displayedPage`: the last page, held while the page layer fades out over the hub.
+local last_page = "appearance"
+local displayed = top:map(function(page)
+    last_page = page_nodes[page] and page or last_page
+    return last_page
+end)
+
+-- `Window.qml`'s three layers, each with its own motion: the hub and tray only fade, a page fades and
+-- scales from 0.96 (Appearance's fade is off in Pond, so it only scales). 180 ms out-cubic each.
+local function fade(from)
+    return { duration = MS, easing = "out_cubic", from = from }
+end
+
+local hub = rect {
+    id = "pond_settings_hub",
+    align_h = "center",
+    align_v = "center",
+    opacity = util.choose(cards_open, 1, 0),
+    animate = { opacity = fade(0) },
+    hittable = cards_open,
+    children = {
+        column {
+            spacing = S.category_gap,
+            children = {
+                row { spacing = S.category_gap, children = { cells[1], cells[2] } },
+                row { spacing = S.category_gap, children = { cells[3], cells[4] } },
+            },
+        },
+    },
+}
+
+-- The tray strip hangs from the screen top over the hub only (`Tray.qml`).
+local tray_layer = rect {
+    id = "pond_settings_tray",
+    width = "fill",
+    height = "fill",
+    opacity = util.choose(cards_open, 1, 0),
+    animate = { opacity = fade(0) },
+    hittable = cards_open,
+    children = { tray.strip, tray.menu },
+}
+
+local page_layer = rect {
+    id = "pond_settings_page",
+    align_h = "center",
+    align_v = "center",
+    opacity = util.choose(modal_open, 1, 0),
+    scale = util.choose(modal_open, 1, 0.96),
+    animate = displayed:map(function(page)
+        return { opacity = page ~= "appearance" and fade(0) or nil, scale = fade(0.96) }
+    end),
+    hittable = modal_open,
+    children = displayed:map(function(page) return { page_nodes[page] } end),
+}
+
+local hub_shown = util.linger(cards_open, MS)
+local page_shown = util.linger(modal_open, MS)
+
+local settings = {
     kind = "settings",
-    showing = ui_state.settings_showing,
+    showing = showing,
     reset_on_close = page_scrolls,
-    -- The tray strip hangs from the screen top over the hub only (`Tray.qml` `cardsOpen`).
-    overlay = rect {
+    node = rect {
+        id = "settings",
         width = "fill",
         height = "fill",
-        children = ui_state.settings_pages:map(function(pages)
-            return page_nodes[pages[#pages]] and {} or { tray.strip, tray.menu }
-        end),
-    },
-    card = rect {
-        children = ui_state.settings_pages:map(function(pages)
-            return { page_nodes[pages[#pages]] or hub }
+        children = computed({ hub_shown, page_shown }, function(hub_on, page_on)
+            local layers = {}
+            if hub_on then
+                layers[1], layers[2] = hub, tray_layer
+            end
+            layers[#layers + 1] = page_on and page_layer or nil
+            return layers
         end),
     },
 }

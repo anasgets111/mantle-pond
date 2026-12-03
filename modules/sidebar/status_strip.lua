@@ -9,7 +9,7 @@ local audio_lib = require("lib.audio")
 local updates = require("lib.updates")
 local card = require("components.card")
 
--- Pond 5-dot animated updating indicator (`updates/Indicator.qml`), driven by `mantle.clock` 1 Hz.
+-- Pond 5-dot updating indicator (`updates/Indicator.qml`): one lit dot, stepping every 500 ms.
 local DOT_POSITIONS = {
     { x = 6,  y = 0 },
     { x = 12, y = 6 },
@@ -18,21 +18,23 @@ local DOT_POSITIONS = {
     { x = 6,  y = 6 },
 }
 
-local dot_frame = mantle.clock:map(function(clock)
-    return (clock.time % 5) + 1
-end, 1)
-
 local function updating_dots(visible_sig)
     local dots = {}
     for index, pos in ipairs(DOT_POSITIONS) do
+        -- Frame k holds for 500 ms, then jumps to k + 1; the sixth closes the loop.
+        local frames = {}
+        for frame = 1, 6 do
+            frames[frame] = (frame - 1) % 5 + 1 == index and theme.update_dots[index] or theme.update_dot_dim
+        end
         dots[index] = rect {
             width = 4,
             height = 4,
             radius = 2,
             margin = { left = pos.x, top = pos.y },
-            background = dot_frame:map(function(frame)
-                return frame == index and theme.update_dots[index] or theme.update_dot_dim
-            end),
+            background = theme.update_dot_dim,
+            animate = {
+                background = { duration = 500, easing = { steps = 1 }, keyframes = frames, loops = "infinite" },
+            },
         }
     end
     return rect {
@@ -129,6 +131,10 @@ return function(output)
     local card_width = ui_state.sidebar_expanded:map(function(exp)
         return exp and theme.sidebar.expanded_width or theme.sidebar.collapsed_width
     end)
+    -- Pond's `SidebarCard.qml`: 12 expanded, `sidebarCardRadius` collapsed.
+    local card_radius = expanded:map(function(exp)
+        return exp and 12 or theme.sidebar.card_radius
+    end)
 
     -- 1. Rescue error badge.
     local has_rescue = rescue:map(function(err)
@@ -139,7 +145,7 @@ return function(output)
         width = card_width,
         visible = has_rescue,
         padding = { top = 8, bottom = 8, left = 10, right = 10 },
-        radius = 12,
+        radius = card_radius,
         accessible_name = "Configuration error",
         on_click = function()
             ui_state.toggle_modal("rescue")
@@ -184,7 +190,7 @@ return function(output)
         width = card_width,
         visible = recorder.recording,
         padding = { top = 8, bottom = 8, left = 10, right = 10 },
-        radius = 12,
+        radius = card_radius,
         accessible_name = "Screen recording",
         on_click = function(_, button)
             if button == "right" then
@@ -277,7 +283,7 @@ return function(output)
         width = card_width,
         visible = privacy_state:map(function(p) return p.any end),
         padding = { top = 8, bottom = 8, left = 10, right = 10 },
-        radius = 12,
+        radius = card_radius,
         hoverable = false,
         animate = {
             width = ui_state.sidebar_width_motion,
@@ -325,7 +331,7 @@ return function(output)
     end)
 
     local update_bg = computed({ update_badge_state, restart_hovered }, function(u, r_hov)
-        return r_hov and u.accent or theme.with_opacity(u.accent, 0.12)
+        return r_hov and u.accent or theme.with_opacity(u.accent, 0.1)
     end)
 
     local updates_card = card {
@@ -333,7 +339,9 @@ return function(output)
         width = card_width,
         visible = update_badge_state:map(function(u) return u.visible end),
         padding = 4,
-        radius = 12,
+        radius = card_radius,
+        -- ponytail: one anchor for every output; the last laid out wins (as `pond_notif_anchor`).
+        geometry = geometry("pond_updates_anchor"),
         hover = update_hover,
         hoverable = false,
         accessible_name = update_badge_state:map(function(u) return u.label end),
@@ -344,7 +352,7 @@ return function(output)
                 return
             end
             if u.kind == "available" then
-                updates.install()
+                ui_state.toggle_popup("updates")
             elseif u.kind == "complete" then
                 updates.dismiss()
             elseif u.kind == "restart" or u.kind == "failed" then
@@ -358,7 +366,7 @@ return function(output)
         child = rect {
             width = "fill",
             height = 40,
-            radius = 8,
+            radius = card_radius:map(function(r) return r - 4 end),
             background = update_bg,
             animate = {
                 background = { duration = theme.sidebar.hover_duration, easing = "out_cubic" },
@@ -372,14 +380,14 @@ return function(output)
                         updating_dots(is_updating),
                         icon {
                             name = icons.asset.updates_complete,
-                            size = 14,
+                            size = 16,
                             foreground = update_fg,
                             visible = is_complete,
                             align_v = "center",
                         },
                         icon {
                             name = icons.asset.updates_restart,
-                            size = 14,
+                            size = 16,
                             foreground = update_fg,
                             visible = is_restart,
                             align_v = "center",
@@ -402,7 +410,7 @@ return function(output)
                         },
                         icon {
                             name = icons.asset.updates_available,
-                            size = 14,
+                            size = 16,
                             foreground = update_fg,
                             visible = is_available,
                             align_v = "center",

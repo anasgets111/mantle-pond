@@ -17,13 +17,13 @@ local util = require("lib.util")
 ---@field close_label? string Default `"Close"`.
 ---@field on_close? fun()
 ---@field body Node|Node[] Modal body placed below the title header (or full card when `title` is omitted).
+---@field overlay? Node Painted over the card's body, unclipped by its flow (a scroll bar).
 
 ---@class PondModalOpts: PondModalCardOpts
 ---@field kind string Value of `ui_state.active_modal` that shows this modal.
 ---@field showing? Signal<boolean> Override visibility signal (default `ui_state.modal_showing(kind)`).
 ---@field card? Node Pre-built custom card instead of building the standard Pond modal card.
 ---@field reset_on_close? ScrollSignal[] Scrolls returned to top when closed.
----@field overlay? Node Full-screen layer beside the centred card (the settings tray strip).
 
 ---@class PondModal
 ---@field kind string
@@ -98,6 +98,7 @@ function M.card(opts)
                 width = "fill",
                 children = content_children,
             },
+            opts.overlay,
         },
     }
 
@@ -169,7 +170,6 @@ local function build(opts)
                     align_v = "center",
                     children = { card_node },
                 },
-                opts.overlay,
             },
         },
         reset_on_close = opts.reset_on_close or {},

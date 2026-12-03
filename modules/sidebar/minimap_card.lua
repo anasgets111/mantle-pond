@@ -314,6 +314,21 @@ local function expanded_workspace_row(ws, output, rows_sig, map_hover)
     end)
 
     local number_label = ws.number and tostring(ws.number) or tostring(ws.ordinal)
+    -- Hover swaps the number for the drag handle (`Map.qml:536-559`).
+    -- ponytail: no reorder on drag; neither the workspaces capability nor `lib/compositor.lua` moves
+    -- a workspace. Upgrade: niri's `move-workspace-to-index` behind a compositor verb.
+    local number_hover = hover("pond_ws_number_" .. output .. "_" .. ws.id)
+    local number_text = text {
+        content = number_label,
+        font = theme.font.mono,
+        font_size = theme.font.xs,
+        font_weight = 500,
+        letter_spacing = 0.11,
+        foreground = theme.color("workspaceNumberText"),
+        align_h = "center",
+        align_v = "center",
+    }
+    local drag_handle = image { source = icons.asset.nav_drag_handle, width = 2, height = 10, align_h = "center", align_v = "center" }
 
     return rect {
         id = "ws_row_" .. ws.id,
@@ -358,27 +373,23 @@ local function expanded_workspace_row(ws, output, rows_sig, map_hover)
                     return show and 1 or 0
                 end),
                 hittable = number_revealed,
-                background = computed({ minimap.is_dragging, theme.current }, function(dragging, palette)
-                    return dragging and palette.workspaceNumberDragBackground or palette.workspaceNumberBackground
+                hover = number_hover,
+                cursor = "grab",
+                background = computed({ number_hover, minimap.is_dragging, theme.current }, function(hovered, dragging,
+                                                                                                     palette)
+                    return (hovered or (palette.translucent and dragging)) and palette.workspaceNumberDragBackground
+                        or palette.workspaceNumberBackground
                 end),
                 on_click = function()
                     mantle.workspaces:focus(ws.id)
                 end,
                 animate = {
                     opacity = { duration = theme.sidebar.hover_duration, easing = "out_cubic" },
+                    background = { duration = theme.sidebar.hover_duration, easing = "out_cubic" },
                 },
-                children = {
-                    text {
-                        content = number_label,
-                        font = theme.font.mono,
-                        font_size = theme.font.xs,
-                        font_weight = 500,
-                        letter_spacing = 0.11,
-                        foreground = theme.color("workspaceNumberText"),
-                        align_h = "center",
-                        align_v = "center",
-                    },
-                },
+                children = number_hover:map(function(hovered)
+                    return { hovered and drag_handle or number_text }
+                end),
             },
         },
     }

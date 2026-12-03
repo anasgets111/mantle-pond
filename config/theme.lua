@@ -379,9 +379,19 @@ theme.lock = {
     canvas_width = 960,
     -- Pond's middle row sits 20 px above centre (y 480..560 of a 1080 canvas).
     row_offset = -20,
-    -- Content fades out within the engine's 600 ms unlock clamp.
+    -- The success hold before release, within the engine's 600 ms unlock clamp.
     unlock_ms = 400,
     enter_ms = 450,
+    -- A wrong password fills the field red, then clears it (`GridState.js` errorFill/errorClear).
+    error_fill_ms = 45,
+    error_hold_ms = 450,
+    error_clear_ms = 1000,
+    -- Unlock reveal (`DesktopCover.qml`, `ExitTransition.qml`): quadrants split at 1000/1920 and
+    -- 400/1080 drop every 170 ms; the moon fades 65 ms at the third step.
+    split_x = 1000 / 1920,
+    split_y = 400 / 1080,
+    reveal_step_ms = 170,
+    moon_fade_ms = 65,
 }
 
 -- Panel-width dialogs: polkit and Bluetooth pairing (bluetooth/Pairing.qml).
@@ -408,6 +418,9 @@ theme.modal = {
     close_duration = 180,
     hover_duration = 100,
     category_hover_duration = 250,
+    -- The hub's cards reveal one by one in a shuffled order (`Window.qml` `revealTimer`).
+    stagger_interval = 28,
+    reveal_duration = 32,
     category_radius = 16,
     session_size = 127,
 }
@@ -494,7 +507,17 @@ theme.settings = {
     -- A row's right inset when it ends in a control, and its chevron.
     trailing_inset = 7,
     chevron = 16,
-    keybind_row = 39,
+    -- Keybinds page (`system/Keybinds.qml`, `Key.qml`, `Search.qml`).
+    keybinds_height = 676,
+    keybinds_top = 143,
+    keybind_row = 56,
+    keybind_header = 60,
+    keybind_list_x = 16,
+    search_height = 51,
+    key = 40,
+    key_ring = 32,
+    key_radius = 4,
+    key_gap = 5,
     switch_height = 37,
     switch_inset = 2,
     switch_radius = 12,
@@ -520,9 +543,6 @@ theme.settings = {
     tray_button_radius = 6,
     tray_padding = 3,
     tray_menu_width = 236,
-    key_height = 24,
-    key_radius = 6,
-    key_padding = 8,
     page_max = 760,
     info_logo = 60,
     info_icons_width = 81,

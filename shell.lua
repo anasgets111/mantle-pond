@@ -19,6 +19,7 @@ local audio_drawer = require("modules.drawers.audio")
 local bluetooth_drawer = require("modules.drawers.bluetooth")
 local calendar_popup = require("modules.popups.calendar")
 local battery_popup = require("modules.popups.battery")
+local updates_popup = require("modules.popups.updates")
 local notification_center = require("modules.popups.notification_center")
 local notification_toasts = require("modules.notification.toasts")
 local feedback = require("modules.osd.feedback")
@@ -26,9 +27,9 @@ local polkit = require("modules.global.polkit")
 local bluetooth_pairing = require("modules.global.bluetooth_pairing")
 local lock_screen = require("modules.global.lock")
 local modal_host = require("modules.global.modal_host")
--- Not surfaces: battery side effects and the idle clock's actions.
+local idle_fade = require("modules.global.idle")
+-- Not a surface: battery side effects.
 require("modules.global.power_events")
-require("modules.global.idle")
 
 return {
     wallpaper.desktop,
@@ -39,11 +40,14 @@ return {
     bluetooth_drawer,
     calendar_popup,
     battery_popup,
+    updates_popup,
     notification_center,
     notification_toasts,
     feedback.surface,
     polkit,
     bluetooth_pairing,
-    lock_screen,
+    lock_screen.screen,
+    lock_screen.reveal,
+    idle_fade,
     modal_host,
 }

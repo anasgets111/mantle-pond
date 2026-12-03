@@ -71,6 +71,13 @@ accept.visible = when(function(asked)
 end)
 accept.submits_secure = entry
 
+-- `Pairing.qml`: the divider sits at 63.5 with the body from y 80, and hides while a code is typed.
+local divider = drawer.divider()
+divider.margin = { left = 20, top = 4, bottom = 15 }
+divider.visible = when(function(asked)
+    return not is_entry(asked)
+end)
+
 local card = modal.card {
     id = "pond_bt_pairing_card",
     width = theme.panel.width,
@@ -79,6 +86,7 @@ local card = modal.card {
     close_label = "Cancel",
     body = {
         drawer.header { drawer.title("Pair Device") },
+        divider,
         column {
             width = "fill",
             padding = { left = D.inset, right = D.inset, bottom = D.bottom },

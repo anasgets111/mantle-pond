@@ -75,6 +75,11 @@ return function(opts)
     end
 
     local page_anim = { duration = P.page_duration, easing = P.ease_out_expo }
+    -- A page's own resize eases 220 ms OutCubic (`wifi/Join.qml`, `AddNetwork.qml`); a push or pop
+    -- keeps the stack's motion. The window outlasts the push, since a new entry retimes a running tween.
+    local height_anim = pulse(depth, 2 * P.page_duration):map(function(moving)
+        return moving and page_anim or { duration = P.open_duration, easing = "out_cubic" }
+    end)
 
     local layer_cache = {}
     local function layer(index, entry)
@@ -111,7 +116,7 @@ return function(opts)
         local anim = {
             margin = page_anim,
             width = page_anim,
-            height = page_anim,
+            height = height_anim,
             radius = page_anim,
             shadows = page_anim,
             background = page_anim,
