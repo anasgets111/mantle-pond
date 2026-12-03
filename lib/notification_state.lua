@@ -56,8 +56,9 @@ function M.open_history()
     M.mark_popups_seen()
 end
 
--- A table keeps dynamic group keys from growing the signal registry.
+-- Tables keep dynamic group keys and notification IDs from growing the signal registry.
 M.expanded_groups = disclosure.state("notification_expanded_groups", {})
+M.expanded_messages = disclosure.state("notification_expanded_messages", {})
 
 -- One native field buffer; the ID keeps Send on A from sending B's draft.
 local reply_draft_id = state("notification_reply_draft_id", 0)
@@ -89,11 +90,13 @@ local function prune(signal, live)
 end
 
 mantle.notifications:on_change(function(inbox)
-    local keys, groups = {}, {}
+    local ids, keys, groups = {}, {}, {}
     for _, notification in ipairs((inbox and inbox.feed) or {}) do
+        ids[tostring(notification.id)] = true
         keys[notifications.notification_key(notification)] = true
         groups[notifications.group_key(notification)] = true
     end
+    prune(M.expanded_messages, ids)
     prune(M.popup_seen, keys)
     prune(M.expanded_groups, groups)
 end)
@@ -168,6 +171,10 @@ end
 
 function M.toggle_group(key)
     toggle_key(M.expanded_groups, key)
+end
+
+function M.toggle_message(id)
+    toggle_key(M.expanded_messages, tostring(id))
 end
 
 -- Pond's one transient: the newest unseen notification younger than its urgency's timeout

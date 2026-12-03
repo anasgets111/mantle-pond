@@ -125,11 +125,30 @@ local function card(opts)
     }
 
     if message ~= "" then
-        body[#body + 1] = text {
+        -- `Card.qml` caps the body at 3 lines; the muted toggle under it shows the rest without activating.
+        local expanded = notif_state.expanded_messages:map(function(open) return open[tostring(n.id)] == true end)
+        local clipped = elided("pond_notif_body_" .. key)
+        local toggle_hover = hover("pond_notif_card_more_" .. key)
+        local label = expanded:map(function(open) return open and "Show less" or "Show more" end)
+        local toggle = text {
+            content = label,
+            visible = computed({ expanded, clipped }, function(open, cut) return open or cut end),
+            hover = toggle_hover,
+            accessible_name = label,
+            on_click = function() notif_state.toggle_message(n.id) end,
+            font = theme.font.body,
+            font_size = theme.font.sm,
+            font_weight = 500,
+            foreground = theme.color("notificationText"),
+            opacity = toggle_hover:map(function(on) return on and 0.8 or 0.5 end),
+            animate = { opacity = hover_anim },
+        }
+        body[#body + 1] = column { width = "fill", spacing = 4, children = { text {
             content = message,
             width = "fill",
             wrap = "word",
-            max_lines = 3,
+            max_lines = expanded:map(function(open) return open and 0 or 3 end),
+            elided = clipped,
             elide = "end",
             font = theme.font.body,
             font_size = theme.font.md,
@@ -139,7 +158,7 @@ local function card(opts)
             on_link = function(href)
                 mantle.applications:open_url(href)
             end,
-        }
+        }, toggle } }
     end
 
     if n.image_path and n.image_path ~= "" then
