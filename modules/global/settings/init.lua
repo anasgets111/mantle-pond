@@ -19,6 +19,7 @@ local S = theme.settings
 local PAGES = {
     appearance = appearance,
     system = system,
+    wallpaper = appearance.wallpaper,
     keybinds = system.keybinds,
     information = information,
 }
@@ -169,8 +170,9 @@ for name, page in pairs(PAGES) do
     page_nodes[name] = modal.card {
         id = "pond_settings_" .. name,
         title = page.title,
-        max_height = S.page_max,
-        close_label = "Back",
+        width = page.width,
+        max_height = page.max_height or S.page_max,
+        close_label = page.close_label or "Back",
         on_close = back,
         shadow = false,
         body_top = page.body_top,

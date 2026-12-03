@@ -533,8 +533,14 @@ theme.settings = {
     name_x = 469,
     caption_y = 137,
     caption_gap = 24,
-    thumb_width = 160,
-    thumb_height = 100,
+    -- Wallpaper page (`appearance/WallpaperPicker.qml`, `WallpaperTile.qml`).
+    wallpaper_page_width = 624,
+    wallpaper_page_height = 616,
+    wallpaper_body_top = 78,
+    wallpaper_tile_width = 276,
+    wallpaper_tile_height = 155,
+    wallpaper_gap = 12,
+    wallpaper_ring = 4,
     -- The strip's top, from the screen's (`Tray.qml` `bar.y`).
     tray_top = 15,
     tray_button = 36,

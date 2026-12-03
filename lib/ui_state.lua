@@ -65,7 +65,7 @@ M.active_popup = state("pond_popup", "")
 M.popup_anchor = state("pond_popup_anchor", { x = 0, y = 0, width = 156, height = 48 })
 
 -- Centered modals: "launcher", "clipboard", "settings" (also as "wallpaper_picker" and
--- "idle_settings", the old shell's keybind names, which open Settings on Appearance and System), or "".
+-- "idle_settings", the old shell's keybind names, which open Settings on Wallpaper and System), or "".
 -- Kept as `"modal"` for `mantle toggle modal <kind>` keybind parity.
 M.active_modal = state("modal", "")
 
@@ -264,7 +264,7 @@ function M.drawer_selection(kind, page_name)
 end
 
 -- Settings pages above the hub, last on top; each settings kind opens on its own root.
-local SETTINGS_ROOTS = { settings = {}, wallpaper_picker = { "appearance" }, idle_settings = { "system" } }
+local SETTINGS_ROOTS = { settings = {}, wallpaper_picker = { "appearance", "wallpaper" }, idle_settings = { "system" } }
 ---@type StateSignal<string[]>
 M.settings_pages = state("pond_settings_pages", {})
 M.settings_showing = M.active_modal:map(function(kind)
