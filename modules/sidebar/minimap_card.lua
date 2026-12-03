@@ -31,13 +31,18 @@ local number_motion = collapsed_settled:map(function(on)
     return on and { opacity = switch_motion } or nil
 end)
 
-local function window_icon_glyph(win, size)
+-- Classic themes dim the glyph to 0.9 until hovered (`WindowIcon.qml:66`).
+local glyph_fade = { opacity = { duration = theme.sidebar.hover_duration, easing = "out_cubic" } }
+
+local function window_icon_glyph(win, size, opacity)
     if win.icon ~= "" then
         return icon {
             name = win.icon,
             size = size,
+            opacity = opacity,
             align_h = "center",
             align_v = "center",
+            animate = glyph_fade,
         }
     end
     return text {
@@ -46,10 +51,17 @@ local function window_icon_glyph(win, size)
         font_size = theme.font.xs,
         font_weight = 600,
         foreground = theme.color("sidebarForeground"),
+        opacity = opacity,
         align_h = "center",
         align_v = "center",
+        animate = glyph_fade,
     }
 end
+
+-- Classic themes hide a slot's placeholder dot during a drag (`Map.qml:406`).
+local slot_dots = computed({ minimap.is_dragging, theme.translucent }, function(dragging, translucent)
+    return translucent or not dragging
+end)
 
 local function window_circle(win, output, rows_sig, control_size, draggable)
     local slot_hover = hover("pond_win_" .. output .. "_" .. win.id)
@@ -120,7 +132,10 @@ local function window_circle(win, output, rows_sig, control_size, draggable)
             background = { duration = theme.sidebar.hover_duration, easing = "out_cubic" },
         },
         children = {
-            window_icon_glyph(win, theme.workspace.icon_size),
+            window_icon_glyph(win, theme.workspace.icon_size,
+                computed({ slot_hover, theme.translucent }, function(hovered, translucent)
+                    return (hovered or translucent) and 1 or 0.9
+                end)),
         },
     }
 end
@@ -128,8 +143,10 @@ end
 local function plus_slot(ws, output, row_hover, is_empty_active, is_drop_target)
     local btn_hover = hover("pond_plus_" .. output .. "_" .. ws.id)
 
+    -- An output with no windows shows its creation row's `+` unhovered (`Map.qml:369-371`).
+    local invite = ws.creation and ws.output_empty
     local revealed = computed({ row_hover, minimap.is_dragging }, function(hovered, dragging)
-        return hovered and not dragging
+        return (hovered or invite) and not dragging
     end)
 
     local plus_bg = computed({ btn_hover, theme.current }, function(hovered, palette)
@@ -160,8 +177,8 @@ local function plus_slot(ws, output, row_hover, is_empty_active, is_drop_target)
                 radius = theme.workspace.placeholder_dot_size / 2,
                 align_h = "center",
                 align_v = "center",
-                visible = is_drop_target:map(function(drop)
-                    return not is_empty_active and not drop
+                visible = computed({ is_drop_target, slot_dots }, function(drop, shown)
+                    return shown and not is_empty_active and not drop
                 end),
                 opacity = revealed:map(function(show)
                     return show and 0 or 1
@@ -229,7 +246,7 @@ local function plus_slot(ws, output, row_hover, is_empty_active, is_drop_target)
     }
 end
 
-local function placeholder_dot_cell()
+local function placeholder_dot_cell(shown)
     return rect {
         width = theme.workspace.control_size,
         height = theme.workspace.control_size,
@@ -241,6 +258,7 @@ local function placeholder_dot_cell()
                 radius = theme.workspace.placeholder_dot_size / 2,
                 align_h = "center",
                 align_v = "center",
+                visible = shown,
                 background = theme.color("workspacePlaceholderColor"),
             },
         },
@@ -312,12 +330,14 @@ local function expanded_workspace_row(ws, output, rows_sig, map_hover)
         slots[#slots + 1] = plus_slot(ws, output, row_hover, is_empty_active, is_drop_target)
     end
     while #slots < cols do
-        slots[#slots + 1] = placeholder_dot_cell()
+        slots[#slots + 1] = placeholder_dot_cell(slot_dots)
     end
 
-    local number_revealed = computed({ map_hover, minimap.is_dragging }, function(hovered, dragging)
-        return hovered or dragging
-    end)
+    -- Numbers show on hover, or during a drag in translucent themes (`Map.qml:40-42`).
+    local number_revealed = computed({ map_hover, minimap.is_dragging, theme.translucent },
+        function(hovered, dragging, translucent)
+            return hovered or (dragging and translucent)
+        end)
 
     local number_label = ws.number and tostring(ws.number) or tostring(ws.ordinal)
     -- Hover swaps the number for the drag handle (`Map.qml:536-559`).
@@ -336,68 +356,84 @@ local function expanded_workspace_row(ws, output, rows_sig, map_hover)
     }
     local drag_handle = image { source = icons.asset.nav_drag_handle, width = 2, height = 10, align_h = "center", align_v = "center" }
 
+    local children = {
+        -- The whole card-width band focuses the workspace; the indicator insets 5 (`Map.qml:303-332`).
+        rect {
+            width = theme.sidebar.expanded_width,
+            height = theme.workspace.row_pitch,
+            margin = { left = theme.sidebar.outer_margin },
+            geometry = minimap.row_geometry(output, ws.id),
+            accessible_name = "Workspace " .. number_label,
+            on_click = function()
+                mantle.workspaces:focus(ws.id)
+            end,
+            children = {
+                rect {
+                    width = theme.sidebar.expanded_width - theme.workspace.active_indicator_inset * 2,
+                    height = theme.workspace.row_pitch,
+                    margin = { left = theme.workspace.active_indicator_inset },
+                    radius = 10,
+                    background = indicator_bg,
+                    animate = {
+                        background = { duration = theme.sidebar.workspace_switch_duration, easing = "out_cubic" },
+                    },
+                },
+            },
+        },
+        -- 3-column window icon row.
+        row {
+            width = theme.sidebar.expanded_width,
+            height = theme.workspace.control_size,
+            margin = { left = theme.sidebar.outer_margin, top = theme.workspace.row_gap / 2 },
+            padding = { left = theme.workspace.content_padding, right = theme.workspace.content_padding },
+            spacing = theme.workspace.control_gap,
+            children = slots,
+        },
+    }
+    -- Pond numbers every row but an inactive creation row (`NiriMsg.qml:485-489`, `Map.qml:529`).
+    if ws.active or not ws.creation then
+        -- A 20 x 50 hit band holds the pill straddling the card edge (`Map.qml:524-567`).
+        children[#children + 1] = rect {
+            width = 20,
+            height = theme.workspace.row_pitch,
+            z = 10,
+            visible = number_revealed,
+            hover = number_hover,
+            cursor = "grab",
+            accessible_name = "Workspace " .. number_label,
+            on_click = function()
+                mantle.workspaces:focus(ws.id)
+            end,
+            children = {
+                rect {
+                    width = 14,
+                    height = 20,
+                    radius = 10,
+                    margin = { left = 3 },
+                    align_v = "center",
+                    background = computed({ number_hover, minimap.is_dragging, theme.current },
+                        function(hovered, dragging, palette)
+                            return (hovered or (palette.translucent and dragging)) and
+                                palette.workspaceNumberDragBackground
+                                or palette.workspaceNumberBackground
+                        end),
+                    animate = {
+                        background = { duration = theme.sidebar.hover_duration, easing = "out_cubic" },
+                    },
+                    children = number_hover:map(function(hovered)
+                        return { hovered and drag_handle or number_text }
+                    end),
+                },
+            },
+        }
+    end
+
     return rect {
         id = "ws_row_" .. ws.id,
         width = theme.sidebar.outer_margin + theme.sidebar.expanded_width,
         height = theme.workspace.row_pitch,
         hover = row_hover,
-        children = {
-            -- Active / drop-target row background pill (inside card bounds).
-            rect {
-                width = theme.sidebar.expanded_width - theme.workspace.active_indicator_inset * 2,
-                height = theme.workspace.row_pitch,
-                margin = { left = theme.sidebar.outer_margin + theme.workspace.active_indicator_inset },
-                radius = 10,
-                background = indicator_bg,
-                geometry = minimap.row_geometry(output, ws.id),
-                accessible_name = "Workspace " .. number_label,
-                on_click = function()
-                    mantle.workspaces:focus(ws.id)
-                end,
-                animate = {
-                    background = { duration = theme.sidebar.workspace_switch_duration, easing = "out_cubic" },
-                },
-            },
-            -- 3-column window icon row.
-            row {
-                width = theme.sidebar.expanded_width,
-                height = theme.workspace.control_size,
-                margin = { left = theme.sidebar.outer_margin, top = theme.workspace.row_gap / 2 },
-                padding = { left = theme.workspace.content_padding, right = theme.workspace.content_padding },
-                spacing = theme.workspace.control_gap,
-                children = slots,
-            },
-            -- Floating workspace number pill straddling the left card edge (`x = 3`).
-            rect {
-                width = 14,
-                height = 20,
-                radius = 10,
-                margin = { left = 3 },
-                align_v = "center",
-                z = 10,
-                opacity = number_revealed:map(function(show)
-                    return show and 1 or 0
-                end),
-                hittable = number_revealed,
-                hover = number_hover,
-                cursor = "grab",
-                background = computed({ number_hover, minimap.is_dragging, theme.current }, function(hovered, dragging,
-                                                                                                     palette)
-                    return (hovered or (palette.translucent and dragging)) and palette.workspaceNumberDragBackground
-                        or palette.workspaceNumberBackground
-                end),
-                on_click = function()
-                    mantle.workspaces:focus(ws.id)
-                end,
-                animate = {
-                    opacity = { duration = theme.sidebar.hover_duration, easing = "out_cubic" },
-                    background = { duration = theme.sidebar.hover_duration, easing = "out_cubic" },
-                },
-                children = number_hover:map(function(hovered)
-                    return { hovered and drag_handle or number_text }
-                end),
-            },
-        },
+        children = children,
     }
 end
 
@@ -541,8 +577,8 @@ function M.card(output)
             width = theme.sidebar.expanded_width,
             height = open:map(function(on) return on and 28 or 40 end),
             margin = { left = theme.sidebar.outer_margin },
-            padding = { left = 12, right = 12 },
-            align_v = "center",
+            -- Pond pins the chevron at y 12 and the caps at y 15 in both heights (`Map.qml:189-208`).
+            padding = { left = 12, right = 12, top = 12 },
             visible = shown,
             hover = header_hover,
             cursor = "pointer",
@@ -564,6 +600,7 @@ function M.card(output)
                     font = theme.font.body,
                     font_size = 13,
                     font_weight = 500,
+                    margin = { top = 1 },
                     foreground = theme.color("sidebarForeground"),
                     opacity = header_hover:map(function(on) return on and 1 or 0.7 end),
                 },
@@ -758,12 +795,15 @@ function M.drag_ghost(output)
         background = theme.color("workspaceDragBackground"),
         border_width = theme.sidebar.stroke_width,
         border_color = theme.color("accent"),
-        shadows = theme.control_shadows,
-        children = minimap.drag_window:map(function(win)
+        shadows = theme.translucent:map(function(translucent)
+            return translucent and theme.control_shadows or theme.lift_shadows
+        end),
+        -- Translucent themes shrink the lifted glyph to 13.9 px (`Theme.qml`, `workspaceDragGlyphScale`).
+        children = computed({ minimap.drag_window, theme.translucent }, function(win, translucent)
             if not win then
                 return {}
             end
-            return { window_icon_glyph(win, theme.workspace.icon_size + 2) }
+            return { window_icon_glyph(win, translucent and theme.workspace.drag_glyph_size or theme.workspace.icon_size) }
         end),
     }
 end

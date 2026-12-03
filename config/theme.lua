@@ -274,6 +274,7 @@ theme.workspace = {
     content_padding = 10,
     active_indicator_inset = 5,
     icon_size = 16,
+    drag_glyph_size = 13.913043975830078,
     grid_columns = 3,
     grid_min_rows = 3,
     grid_min_height = 160,
@@ -464,6 +465,9 @@ local function shadow_layers(specs)
     end
     return out
 end
+
+-- Classic lifted window: Qt `MultiEffect` blur 0.5 x 10, opacity 0.4, offset (2, 5) (`WindowIcon.qml:39-46`).
+theme.lift_shadows = shadow_layers { { x = 2, y = 5, blur = 5, alpha = 0.4 } }
 
 theme.front_shadows = shadow_layers {
     { x = 0, y = -21, blur = 33.5, alpha = 0.06 },

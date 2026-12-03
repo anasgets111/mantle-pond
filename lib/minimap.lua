@@ -29,8 +29,9 @@ local M = {}
 ---@field active boolean
 ---@field urgent boolean
 ---@field populated boolean
----@field synthetic boolean
 ---@field is_last boolean
+---@field creation? boolean Pond's creation row (`NiriMsg.qml:420-453`): the trailing empty workspace.
+---@field output_empty? boolean No windows on the whole output.
 ---@field windows MinimapWindow[]
 
 -- Shared drag state across sidebar outputs.
@@ -117,7 +118,6 @@ function M.rows_for(output_name)
                 active = out.active_workspace == ws.id,
                 urgent = ws.urgent == true,
                 populated = populated,
-                synthetic = false,
                 is_last = false,
                 windows = list,
             }
@@ -144,14 +144,19 @@ function M.rows_for(output_name)
                 active = false,
                 urgent = false,
                 populated = false,
-                synthetic = true,
                 is_last = false,
                 windows = {},
             }
         end
 
+        local output_empty = not util.find(rows, function(row) return #row.windows > 0 end)
+        for _, row in ipairs(rows) do
+            row.output_empty = output_empty
+        end
         if #rows > 0 then
-            rows[#rows].is_last = true
+            local last = rows[#rows]
+            last.is_last = true
+            last.creation = #last.windows == 0
         end
 
         return rows
