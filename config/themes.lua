@@ -139,6 +139,11 @@ local UNTHEMED = {
     modalGradient = false,
     modalBorder = function(t) return t("panelBorder") end,
     sessionControl = rgba(1, 1, 1, 0.07),
+    -- Opaque themes tint it over `card` (`SessionButton.qml`).
+    sessionControlFill = function(t)
+        return t("translucent") and t("sessionControl") or
+            tint(t("card"), t("sessionControl"))
+    end,
     closeGlyph = "#FFFFFFFF",
     menuCard = function(t) return t("card") end,
     menuControl = function(t) return t("card") end,

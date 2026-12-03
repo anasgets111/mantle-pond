@@ -1,9 +1,9 @@
--- Settings hub (`settings/Window.qml`): the tray strip over four 264 px category cards; a card opens
--- its page as a Pond modal whose corner X steps back. `ui_state.settings_pages` is the back stack,
--- and Escape pops it like the X. Bluetooth opens the sidebar drawer, as in Pond.
+-- Settings hub (`settings/Window.qml`): the tray strip over four 264 px category cards and the session
+-- column (lock, sleep, restart, power off); a card opens its page as a Pond modal whose corner X steps
+-- back. `ui_state.settings_pages` is the back stack, and Escape pops it like the X. Bluetooth opens the
+-- sidebar drawer, as in Pond.
 --
--- ponytail: no session column (lock, sleep, restart, power off) or battery profile selector beside
--- the cards; the sidebar's own controls cover those.
+-- ponytail: no battery profile selector beside the cards; the sidebar's own controls cover it.
 local theme = require("config.theme")
 local icons = require("config.icons")
 local util = require("lib.util")
@@ -15,6 +15,7 @@ local information = require("modules.global.settings.information")
 local tray = require("modules.global.settings.tray")
 
 local S = theme.settings
+local SESSION = theme.session
 
 local PAGES = {
     appearance = appearance,
@@ -51,11 +52,17 @@ local function layer(fill, border, opacity)
     }
 end
 
--- Shuffled reveal ranks over Pond's eight slots (four cards, then its session column); a card shows
+-- Mouse-only like Pond (and `lock.lua`'s power buttons): no `accessible_name`, so Tab never reaches them.
+local SESSION_BUTTONS = {
+    { label = "Lock screen", icon = icons.asset.lock,             action = "lock" },
+    { label = "Sleep",       icon = icons.asset.settings_sleep,   action = "suspend" },
+    { label = "Restart",     icon = icons.asset.settings_restart, action = "reboot" },
+    { label = "Power off",   icon = icons.asset.settings_power,   action = "poweroff", dot = true },
+}
+
+-- Shuffled reveal ranks over Pond's eight slots (four cards, then the session column); a card shows
 -- once the reveal step reaches its rank, one step per `stagger_interval` (`Window.qml`).
--- ponytail: ranks still count the four session buttons the port leaves out, so Pond's per-card
--- delays hold and some steps reveal nothing.
-local SLOTS = #CATEGORIES + 4
+local SLOTS = #CATEGORIES + #SESSION_BUTTONS
 local MS = theme.modal.close_duration
 local showing = ui_state.settings_showing
 local top = ui_state.settings_pages:map(function(pages) return pages[#pages] or "" end)
@@ -159,6 +166,135 @@ for index, entry in ipairs(CATEGORIES) do
     cells[index] = category(entry, index)
 end
 
+-- `session.py`: suspend only once the lock is on the glass, refusing after 3 s like Pond. The engine's
+-- own lock-before-sleep would let the suspend through unlocked past its 3 s bound.
+local suspend_wait
+mantle.lock:on_change(function(lock)
+    if suspend_wait and lock and lock.active then
+        suspend_wait:cancel()
+        suspend_wait = nil
+        process.detach("systemctl", { "suspend" })
+    end
+end)
+
+local RUN = {
+    lock = function() mantle.lock:lock() end,
+    suspend = function()
+        suspend_wait = timer(3000, function()
+            suspend_wait = nil
+            log.warn("the lock did not start; refusing to suspend")
+        end)
+        mantle.lock:lock()
+    end,
+    reboot = function() process.detach("systemctl", { "reboot" }) end,
+    poweroff = function() process.detach("systemctl", { "poweroff" }) end,
+}
+
+-- `State.requestSessionAction`: close Settings, then act once its close has played. Reopening first
+-- cancels it, as Pond's `open()` does.
+local session_pending
+showing:on_change(function(on)
+    if on and session_pending then
+        session_pending:cancel()
+        session_pending = nil
+    end
+end)
+
+-- `SessionButton.qml`: the card takes the action's colour at once, its label 60 ms later.
+local function session(entry, slot)
+    local colours = SESSION[entry.action]
+    local hovered = hover("pond_session_" .. entry.action)
+    local shown = revealed(slot)
+    local label_shown = computed({ hovered, delay(hovered, SESSION.label_delay), shown }, function(a, b, c)
+        return a and b and c
+    end, false)
+    local tween = { duration = theme.modal.hover_duration, easing = "in_out_cubic" }
+    return rect {
+        width = SESSION.size,
+        height = SESSION.size,
+        radius = SESSION.radius,
+        compositor_blur = computed({ theme.translucent, shown }, function(on, up) return on and up end, false),
+        opacity = util.choose(shown, 1, 0),
+        scale = util.choose(shown, 1, 0.86),
+        animate = { opacity = reveal_entry(shown, 0), scale = reveal_entry(shown, 0.86) },
+        children = {
+            rect {
+                width = "fill",
+                height = "fill",
+                radius = SESSION.radius,
+                clip = "rounded",
+                background = computed({ hovered, theme.color("menuCard") }, function(on, rest)
+                    return on and colours.hover or rest
+                end),
+                border_width = theme.translucent:map(function(on) return on and 1 or 0 end),
+                border_color = theme.panel_border("menuCardBorder"),
+                animate = { background = tween },
+                hittable = shown,
+                hover = hovered,
+                cursor = "pointer",
+                on_click = function(_, button)
+                    if button ~= "left" then
+                        return
+                    end
+                    ui_state.active_modal:set("")
+                    session_pending = timer(MS, function()
+                        session_pending = nil
+                        RUN[entry.action]()
+                    end)
+                end,
+                children = {
+                    rect {
+                        width = SESSION.control,
+                        height = SESSION.control,
+                        radius = SESSION.control / 2,
+                        align_h = "center",
+                        align_v = "center",
+                        background = computed({ hovered, theme.color("sessionControlFill") }, function(on, rest)
+                            return on and colours.control or rest
+                        end),
+                        animate = { background = tween },
+                        children = {
+                            image {
+                                source = entry.icon,
+                                width = SESSION.icon,
+                                height = SESSION.icon,
+                                fit = "contain",
+                                align_h = "center",
+                                align_v = "center",
+                            },
+                        },
+                    },
+                    entry.dot and image {
+                        source = icons.asset.settings_power_dot,
+                        width = SESSION.dot,
+                        height = SESSION.dot,
+                        margin = { left = SESSION.dot_x, top = SESSION.dot_y },
+                    } or nil,
+                },
+            },
+            -- Paint-only offset: the label hangs past the hub without widening it.
+            text {
+                content = entry.label,
+                height = SESSION.label_height,
+                align_v = "center",
+                translate = { x = SESSION.size + SESSION.label_gap },
+                font = theme.font.title,
+                font_size = theme.modal.title_size,
+                letter_spacing = theme.modal.title_letter_spacing,
+                foreground = colours.hover,
+                opacity = util.choose(label_shown, SESSION.label_opacity, 0),
+                animate = { opacity = { duration = SESSION.label_fade, easing = "out_cubic" } },
+                hittable = false,
+            },
+        },
+    }
+end
+
+local session_cells = {}
+for index, entry in ipairs(SESSION_BUTTONS) do
+    session_cells[index] = session(entry, #CATEGORIES + index)
+end
+
 local function back()
     ui_state.pop_settings_page()
 end
@@ -203,11 +339,17 @@ local hub = rect {
     animate = { opacity = fade(0) },
     hittable = cards_open,
     children = {
-        column {
+        row {
             spacing = S.category_gap,
             children = {
-                row { spacing = S.category_gap, children = { cells[1], cells[2] } },
-                row { spacing = S.category_gap, children = { cells[3], cells[4] } },
+                column {
+                    spacing = S.category_gap,
+                    children = {
+                        row { spacing = S.category_gap, children = { cells[1], cells[2] } },
+                        row { spacing = S.category_gap, children = { cells[3], cells[4] } },
+                    },
+                },
+                column { spacing = S.category_gap, children = session_cells },
             },
         },
     },

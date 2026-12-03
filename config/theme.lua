@@ -424,7 +424,26 @@ theme.modal = {
     stagger_interval = 28,
     reveal_duration = 32,
     category_radius = 16,
-    session_size = 127,
+}
+
+-- The hub's session column (`settings/SessionButton.qml`): hover card and control colours per action.
+theme.session = {
+    size = 127,
+    radius = 12,
+    control = 80,
+    icon = 32,
+    dot = 6,
+    dot_x = 110,
+    dot_y = 11,
+    label_gap = 16,
+    label_height = 36,
+    label_opacity = 0.7,
+    label_delay = 60,
+    label_fade = 100,
+    lock = { hover = "#FFE51D", control = "#632B0F" },
+    suspend = { hover = "#E99FFF", control = "#681D4F" },
+    reboot = { hover = "#CEF058", control = "#1B322D" },
+    poweroff = { hover = "#FE6146", control = "#632B0F" },
 }
 
 -- Multi-layer drop shadows converted verbatim from PanelStyle.qml.
