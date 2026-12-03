@@ -1,6 +1,5 @@
 -- Pond-inspired desktop shell for the Mantle engine.
--- Test standalone: `mantle check -c mantle-pond/.config/mantle` or `mantle -c mantle-pond/.config/mantle`.
--- Switch from `mantle`: `stow -D mantle && stow mantle-pond`.
+-- Run: `mantle -c <this folder>`; check: `mantle check -c <this folder>`.
 
 fonts {
     "Inter",

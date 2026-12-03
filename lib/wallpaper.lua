@@ -6,6 +6,7 @@ local util = require("lib.util")
 
 local wallpaper = {}
 
+-- Pond's folder (`control.py`); symlink it to keep pictures elsewhere.
 wallpaper.FOLDER = (os.getenv("HOME") or "") .. "/Pictures/Wallpapers"
 wallpaper.MODES = { "daylight", "image" }
 -- `image.fit` values; the engine draws neither `center` nor `tile`.

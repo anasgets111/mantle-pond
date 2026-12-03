@@ -437,7 +437,7 @@ local rows = {
 -- key a 40 px cap (`Key.qml`).
 -- ponytail: a static sheet of the binds Hyprland and niri share, as `keybinds.lua` and `config.kdl`
 -- spell them; `hyprctl binds -j` carries no labels. No recorder, conflict or Reset cards: Pond
--- rewrites niri's file, and this repo's compositor configs are hand-written. Upgrade: parse both.
+-- rewrites niri's file, and compositor configs here are the user's own. Upgrade: parse both.
 local KEYBINDS = {
     { "Shell", {
         { "Launcher",      { "Mod", "Space" } },

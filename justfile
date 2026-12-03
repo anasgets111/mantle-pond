@@ -1,9 +1,6 @@
-# Lua gates, after the engine's own justfile. `just` alone runs `check`.
+# Lua gates: parse, format (the engine's LSP-driven `tools/luafmt.py`), types, `mantle check`. `just` alone runs `check`.
 
 default: check
-
-# The engine checkout, for its LSP-driven formatter (`tools/luafmt.py` says why it isn't stylua).
-engine := env("MANTLE_SRC", "../mantle")
 
 check: lua types mantle
 
@@ -14,13 +11,13 @@ lua:
     set -euo pipefail
     find . -name '*.lua' -print0 | xargs -0 -n1 luac5.4 -p
     echo "all lua parses"
-    python3 {{engine}}/tools/luafmt.py --check .
+    python3 tools/luafmt.py --check .
 
 fmt:
-    python3 {{engine}}/tools/luafmt.py .
+    python3 tools/luafmt.py .
 
 # A missing server fails rather than skips.
-[doc('Everything type-checked against the mantle stubs.')]
+[doc('Everything type-checked against the stubs mantle ships in /usr/share/mantle/lua-meta.')]
 types:
     #!/usr/bin/env bash
     set -euo pipefail
