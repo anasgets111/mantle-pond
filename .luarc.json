@@ -1,1 +1,32 @@
-../../../.luarc.json
+{
+  "$schema": "https://raw.githubusercontent.com/LuaLS/vscode-lua/master/setting/schema.json",
+  "format.enable": true,
+  "runtime.builtin": {
+    "os": "disable",
+    "debug": "disable"
+  },
+  "workspace": {
+    "library": ["/usr/share/mantle/lua-meta"],
+    "checkThirdParty": false
+  },
+  "diagnostics": {
+    "severity": {
+      "unused-local": "Warning"
+    },
+    "neededFileStatus": {
+      "unused-local": "Any"
+    },
+    "groupSeverity": {
+      "type-check": "Warning",
+      "unbalanced": "Warning",
+      "strict": "Warning",
+      "global": "Warning"
+    },
+    "groupFileStatus": {
+      "type-check": "Any",
+      "unbalanced": "Any",
+      "strict": "Any",
+      "global": "Any"
+    }
+  }
+}
