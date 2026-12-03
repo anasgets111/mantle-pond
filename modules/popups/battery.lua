@@ -1,6 +1,7 @@
 -- Pond side battery & power profile popup (`battery/{Card,Window,PowerProfileButton,State}.qml`).
 local theme = require("config.theme")
 local icons = require("config.icons")
+local displays = require("lib.displays")
 local ui_state = require("lib.ui_state")
 local disclosure = require("lib.disclosure")
 local scrim = require("components.scrim")
@@ -410,31 +411,34 @@ local battery_card = rect {
     },
 }
 
-return panel {
-    id = "pond_battery_popup",
-    namespace = "mantle-pond-battery",
-    layer = "overlay",
-    output = "active",
-    anchor = { top = true, bottom = true, left = true, right = true },
-    exclusive_zone = false,
-    -- Back over the sidebar's `window_gap`, so cards keep Pond's x.
-    margin = { left = -theme.sidebar.window_gap },
-    width = "fill",
-    height = "fill",
-    -- Pond's `battery/Window.qml` maps and unmaps with no motion.
-    visible = open,
-    keyboard_interactivity = "on_demand",
-    on_escape = ui_state.close_popup,
-    child = rect {
+-- On the focused output's sidebar (`shell.qml:102`), one panel per output (`lib/displays.lua`).
+return displays.each_output(function(name)
+    return panel {
+        id = name and "pond_battery_popup_" .. name or "pond_battery_popup",
+        namespace = "mantle-pond-battery",
+        layer = "overlay",
+        output = name or "active",
+        anchor = { top = true, bottom = true, left = true, right = true },
+        exclusive_zone = false,
+        -- Back over the sidebar's `window_gap`, so cards keep Pond's x.
+        margin = { left = -theme.sidebar.window_gap },
         width = "fill",
         height = "fill",
-        children = {
-            scrim {
-                showing = open,
-                transparent = true,
-                on_dismiss = ui_state.close_popup,
+        -- Pond's `battery/Window.qml` maps and unmaps with no motion.
+        visible = displays.on_target(name, open),
+        keyboard_interactivity = "on_demand",
+        on_escape = ui_state.close_popup,
+        child = rect {
+            width = "fill",
+            height = "fill",
+            children = {
+                scrim {
+                    showing = open,
+                    transparent = true,
+                    on_dismiss = ui_state.close_popup,
+                },
+                battery_card,
             },
-            battery_card,
         },
-    },
-}
+    }
+end)

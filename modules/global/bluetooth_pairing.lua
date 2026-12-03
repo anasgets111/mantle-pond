@@ -3,6 +3,7 @@
 -- for a PIN or passkey, typed into a `secure_submit` field. A code display only offers Cancel.
 local theme = require("config.theme")
 local util = require("lib.util")
+local displays = require("lib.displays")
 local modal = require("components.modal")
 local field = require("components.field")
 local drawer = require("components.drawer")
@@ -139,20 +140,26 @@ local card = modal.card {
     },
 }
 
-return panel {
-    id = "pond_bluetooth_pairing",
-    namespace = "mantle-pond-bluetooth-pairing",
-    -- One instance, on the output the compositor picks at each show.
-    output = "active",
-    layer = "overlay",
-    anchor = { top = true, bottom = true, left = true, right = true },
-    exclusive_zone = false,
-    -- Back over the sidebar's `window_gap`, so cards keep Pond's x.
-    margin = { left = -theme.sidebar.window_gap },
-    width = "fill",
-    height = "fill",
-    visible = util.linger(showing, theme.modal.close_duration),
-    -- Exclusive while asking for a secret: the sole `secure_submit` field arms on keyboard focus.
-    keyboard_interactivity = util.choose(entry, "exclusive", "none"),
-    child = modal { kind = "bluetooth_pairing", showing = showing, card = card }.node,
-}
+local dialog = modal { kind = "bluetooth_pairing", showing = showing, card = card }.node
+local mapped = util.linger(showing, theme.modal.close_duration)
+
+-- On the focused output's sidebar, as Pond's Bluetooth drawer page (`bluetooth/Panel.qml:45`), one
+-- panel per output (`lib/displays.lua`).
+return displays.each_output(function(name)
+    return panel {
+        id = name and "pond_bluetooth_pairing_" .. name or "pond_bluetooth_pairing",
+        namespace = "mantle-pond-bluetooth-pairing",
+        output = name or "active",
+        layer = "overlay",
+        anchor = { top = true, bottom = true, left = true, right = true },
+        exclusive_zone = false,
+        -- Back over the sidebar's `window_gap`, so cards keep Pond's x.
+        margin = { left = -theme.sidebar.window_gap },
+        width = "fill",
+        height = "fill",
+        visible = displays.on_target(name, mapped),
+        -- Exclusive while asking for a secret: the sole `secure_submit` field arms on keyboard focus.
+        keyboard_interactivity = util.choose(entry, "exclusive", "none"),
+        child = dialog,
+    }
+end)

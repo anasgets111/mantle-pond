@@ -4,6 +4,7 @@
 local theme = require("config.theme")
 local icons = require("config.icons")
 local ui_state = require("lib.ui_state")
+local displays = require("lib.displays")
 local audio_lib = require("lib.audio")
 local osd_state = require("lib.osd_state")
 local card = require("components.card")
@@ -110,6 +111,8 @@ local function output_state(output)
             return exp and not sl_drag and (btn_hov or (retained and c_hov) or is_open)
         end)
 
+    -- Keybind volume on the focused output's sidebar only (`Sidebar.qml:90-95`).
+    local kbd_volume = displays.on_target(output, osd_state.volume_active)
     local sound_revealed = computed({
         expanded,
         wifi_revealed,
@@ -117,7 +120,7 @@ local function output_state(output)
         sound_btn_hover,
         slider_hover,
         slider_dragging,
-        osd_state.volume_active,
+        kbd_volume,
     }, function(exp, wifi_show, s_open, btn_hov, sl_hov, sl_drag, kbd_vol)
         return exp and not wifi_show and not s_open and (btn_hov or sl_hov or sl_drag or kbd_vol)
     end)
@@ -152,6 +155,7 @@ local function output_state(output)
         any_revealed = any_revealed,
         reveal_height = reveal_height,
         show_wifi_rates = show_wifi_rates,
+        kbd_volume = kbd_volume,
     }
     per_output[output] = entry
     return entry
@@ -272,7 +276,7 @@ return function(output)
                     end
                 end or nil,
                 selected = sound_open,
-                kbd_highlight = osd_state.volume_active,
+                kbd_highlight = s.kbd_volume,
                 icon = sound_icon,
                 icon_w = 14,
                 icon_h = 14,

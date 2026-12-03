@@ -3,6 +3,7 @@
 -- the Authenticate button submits like Enter. Overlay, so it takes the keyboard over anything.
 local theme = require("config.theme")
 local util = require("lib.util")
+local displays = require("lib.displays")
 local modal = require("components.modal")
 local field = require("components.field")
 local drawer = require("components.drawer")
@@ -91,27 +92,32 @@ local card = modal.card {
     },
 }
 
-return panel {
-    id = "pond_polkit",
-    namespace = "mantle-pond-polkit",
-    -- One instance, on the output the compositor picks at each show.
-    output = "active",
-    layer = "overlay",
-    anchor = { top = true, bottom = true, left = true, right = true },
-    exclusive_zone = false,
-    -- Back over the sidebar's `window_gap`, so cards keep Pond's x.
-    margin = { left = -theme.sidebar.window_gap },
-    width = "fill",
-    height = "fill",
-    visible = shown,
-    -- Exclusive while open: the sole `secure_submit` field arms on keyboard focus, with no click.
-    keyboard_interactivity = util.choose(shown, "exclusive", "none"),
-    child = rect {
+local dialog = modal { kind = "polkit", showing = active, card = card }.node
+
+-- No Pond counterpart: on the focused output's sidebar like the drawers, one panel per output
+-- (`lib/displays.lua`).
+return displays.each_output(function(name)
+    return panel {
+        id = name and "pond_polkit_" .. name or "pond_polkit",
+        namespace = "mantle-pond-polkit",
+        output = name or "active",
+        layer = "overlay",
+        anchor = { top = true, bottom = true, left = true, right = true },
+        exclusive_zone = false,
+        -- Back over the sidebar's `window_gap`, so cards keep Pond's x.
+        margin = { left = -theme.sidebar.window_gap },
         width = "fill",
         height = "fill",
-        children = {
-            scrim { showing = active },
-            modal { kind = "polkit", showing = active, card = card }.node,
+        visible = displays.on_target(name, shown),
+        -- Exclusive while open: the sole `secure_submit` field arms on keyboard focus, with no click.
+        keyboard_interactivity = util.choose(shown, "exclusive", "none"),
+        child = rect {
+            width = "fill",
+            height = "fill",
+            children = {
+                scrim { showing = active },
+                dialog,
+            },
         },
-    },
-}
+    }
+end)

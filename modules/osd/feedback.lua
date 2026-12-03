@@ -6,6 +6,7 @@
 local theme = require("config.theme")
 local icons = require("config.icons")
 local util = require("lib.util")
+local displays = require("lib.displays")
 local ui_state = require("lib.ui_state")
 local osd_state = require("lib.osd_state")
 local power_events = require("modules.global.power_events")
@@ -27,13 +28,6 @@ end, false)
 local floating = computed({ expanded, fullscreen }, function(is_expanded, is_fullscreen)
     return not is_expanded or is_fullscreen
 end)
--- Pond shows inline feedback on the focused output's sidebar only.
-local focused_output = mantle.workspaces:map(function(workspaces)
-    local focused = util.find(workspaces.outputs or {}, function(entry)
-        return entry.focused_workspace ~= nil
-    end)
-    return focused and focused.name or ""
-end, "")
 
 local function both(a, b)
     return computed({ a, b }, function(x, y)
@@ -46,8 +40,8 @@ local inline_cache = {}
 local function inline_when(active, output)
     local key = tostring(active) .. output
     inline_cache[key] = inline_cache[key] or
-        computed({ active, expanded, focused_output }, function(on, is_expanded, focused)
-            return on and is_expanded and (focused == "" or focused == output)
+        computed({ active, expanded, displays.target }, function(on, is_expanded, target)
+            return on and is_expanded and target == output
         end)
     return inline_cache[key]
 end
@@ -369,59 +363,67 @@ function M.keyboard_inline(output)
     return keyboard_card(inline_when(osd_state.layout_active, output), false)
 end
 
-M.surface = panel {
-    id = "pond_feedback",
-    namespace = "mantle-pond-feedback",
-    -- One instance, on the output the compositor picks at each show.
-    output = "active",
-    layer = "overlay",
-    anchor = { top = true, bottom = true, left = true, right = true },
-    -- Positions count from the screen's left edge, under the sidebar's reservation.
-    exclusive_zone = "ignore",
+local layer = rect {
     width = "fill",
     height = "fill",
-    keyboard_interactivity = "none",
-    visible = any,
-    child = rect {
-        width = "fill",
-        height = "fill",
-        hittable = false,
-        children = {
-            -- Centred in the screen right of the collapsed sidebar.
-            rect {
-                width = "fill",
-                height = "fill",
-                padding = { left = SIDEBAR.outer_margin + SIDEBAR.collapsed_width, bottom = FB.float_bottom },
-                children = {
-                    column {
-                        align_h = "center",
-                        align_v = "end",
-                        spacing = SIDEBAR.card_gap,
-                        children = {
-                            keyboard_card(layout_float, true),
-                            brightness_card(brightness_float, true),
-                            volume_card("pond_osd_volume_centre", both(volume_float, util.choose(beside, false, true))),
-                        },
+    hittable = false,
+    children = {
+        -- Centred in the screen right of the collapsed sidebar.
+        rect {
+            width = "fill",
+            height = "fill",
+            padding = { left = SIDEBAR.outer_margin + SIDEBAR.collapsed_width, bottom = FB.float_bottom },
+            children = {
+                column {
+                    align_h = "center",
+                    align_v = "end",
+                    spacing = SIDEBAR.card_gap,
+                    children = {
+                        keyboard_card(layout_float, true),
+                        brightness_card(brightness_float, true),
+                        volume_card("pond_osd_volume_centre", both(volume_float, util.choose(beside, false, true))),
                     },
                 },
             },
-            rect {
-                width = "fill",
-                height = "fill",
-                padding = {
-                    left = SIDEBAR.outer_margin + SIDEBAR.collapsed_width + FB.beside_gap,
-                    bottom = FB.beside_bottom,
-                },
-                children = {
-                    rect {
-                        align_v = "end",
-                        children = { volume_card("pond_osd_volume_beside", both(volume_float, beside)) },
-                    },
-                },
-            },
-            battery_cards,
         },
+        rect {
+            width = "fill",
+            height = "fill",
+            padding = {
+                left = SIDEBAR.outer_margin + SIDEBAR.collapsed_width + FB.beside_gap,
+                bottom = FB.beside_bottom,
+            },
+            children = {
+                rect {
+                    align_v = "end",
+                    children = { volume_card("pond_osd_volume_beside", both(volume_float, beside)) },
+                },
+            },
+        },
+        battery_cards,
     },
 }
+
+-- On the focused output's sidebar (`BrightnessFeedback.qml:20`, `KeyboardFeedback.qml:22`), one panel
+-- per output (`lib/displays.lua`).
+-- ponytail: the low-battery alert follows too, where Pond shows it on every sidebar, and brightness
+-- follows focus, not the output that changed. Upgrade: per-output battery cards; an output on the
+-- brightness pulse.
+M.surface = displays.each_output(function(name)
+    return panel {
+        id = name and "pond_feedback_" .. name or "pond_feedback",
+        namespace = "mantle-pond-feedback",
+        output = name or "active",
+        layer = "overlay",
+        anchor = { top = true, bottom = true, left = true, right = true },
+        -- Positions count from the screen's left edge, under the sidebar's reservation.
+        exclusive_zone = "ignore",
+        width = "fill",
+        height = "fill",
+        keyboard_interactivity = "none",
+        visible = displays.on_target(name, any),
+        child = layer,
+    }
+end)
 
 return M

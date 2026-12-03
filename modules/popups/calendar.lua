@@ -2,6 +2,7 @@
 local theme = require("config.theme")
 local icons = require("config.icons")
 local util = require("lib.util")
+local displays = require("lib.displays")
 local ui_state = require("lib.ui_state")
 local disclosure = require("lib.disclosure")
 local weather = require("lib.weather")
@@ -437,31 +438,34 @@ local calendar_card = rect {
     },
 }
 
-return panel {
-    id = "pond_calendar_popup",
-    namespace = "mantle-pond-calendar",
-    layer = "overlay",
-    output = "active",
-    anchor = { top = true, bottom = true, left = true, right = true },
-    exclusive_zone = false,
-    -- Back over the sidebar's `window_gap`, so cards keep Pond's x.
-    margin = { left = -theme.sidebar.window_gap },
-    width = "fill",
-    height = "fill",
-    -- Shown and hidden at once, as Pond's window (`calendar/Window.qml:14`).
-    visible = open,
-    keyboard_interactivity = "on_demand",
-    on_escape = ui_state.close_popup,
-    child = rect {
+-- On the focused output's sidebar (`shell.qml:102`), one panel per output (`lib/displays.lua`).
+return displays.each_output(function(name)
+    return panel {
+        id = name and "pond_calendar_popup_" .. name or "pond_calendar_popup",
+        namespace = "mantle-pond-calendar",
+        layer = "overlay",
+        output = name or "active",
+        anchor = { top = true, bottom = true, left = true, right = true },
+        exclusive_zone = false,
+        -- Back over the sidebar's `window_gap`, so cards keep Pond's x.
+        margin = { left = -theme.sidebar.window_gap },
         width = "fill",
         height = "fill",
-        children = {
-            scrim {
-                showing = open,
-                transparent = true,
-                on_dismiss = ui_state.close_popup,
+        -- Shown and hidden at once, as Pond's window (`calendar/Window.qml:14`).
+        visible = displays.on_target(name, open),
+        keyboard_interactivity = "on_demand",
+        on_escape = ui_state.close_popup,
+        child = rect {
+            width = "fill",
+            height = "fill",
+            children = {
+                scrim {
+                    showing = open,
+                    transparent = true,
+                    on_dismiss = ui_state.close_popup,
+                },
+                calendar_card,
             },
-            calendar_card,
         },
-    },
-}
+    }
+end)

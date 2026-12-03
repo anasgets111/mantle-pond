@@ -3,6 +3,7 @@
 -- the full-screen panel holding the scrim and `CardStack`.
 local theme = require("config.theme")
 local util = require("lib.util")
+local displays = require("lib.displays")
 local ui_state = require("lib.ui_state")
 local card_stack = require("components.card_stack")
 local scrim = require("components.scrim")
@@ -274,46 +275,52 @@ end
 ---@field on_pop? fun() Escape and the close button; default pops one page.
 ---@field keyboard? "none"|"on_demand"|"exclusive"|Bound Default `"on_demand"`.
 
--- Full-screen click-away panel holding one drawer's card stack above the bottom controls.
+-- Full-screen click-away panel holding one drawer's card stack above the bottom controls, on the
+-- focused output's sidebar (`Sidebar.qml`), one panel per output (`lib/displays.lua`).
 ---@param opts PondDrawerSurfaceOpts
 function M.surface(opts)
     local on_pop = opts.on_pop or ui_state.pop_drawer_page
-    return panel {
-        id = "pond_" .. opts.kind .. "_drawer",
-        namespace = "mantle-pond-" .. opts.kind .. "-drawer",
-        layer = "top",
-        output = "active",
-        anchor = { top = true, bottom = true, left = true, right = true },
-        exclusive_zone = false,
-        -- Back over the sidebar's `window_gap`, so cards keep Pond's x.
-        margin = { left = -theme.sidebar.window_gap },
-        width = "fill",
-        height = "fill",
-        visible = util.linger(opts.open, theme.panel.collapse_all_duration),
-        keyboard_interactivity = opts.keyboard or "on_demand",
-        on_escape = on_pop,
-        child = rect {
-            width = "fill",
-            height = "fill",
-            children = {
-                scrim { showing = opts.open, transparent = true, on_dismiss = ui_state.close_drawer },
-                rect {
-                    align_h = "start",
-                    align_v = "end",
-                    margin = { left = theme.sidebar.card_gap, bottom = theme.sidebar.outer_margin },
-                    children = {
-                        card_stack {
-                            id = "pond_" .. opts.kind .. "_stack",
-                            open = opts.open,
-                            stack = opts.stack,
-                            on_pop = on_pop,
-                            pages = opts.pages,
-                        },
-                    },
-                },
+    local stack = rect {
+        align_h = "start",
+        align_v = "end",
+        margin = { left = theme.sidebar.card_gap, bottom = theme.sidebar.outer_margin },
+        children = {
+            card_stack {
+                id = "pond_" .. opts.kind .. "_stack",
+                open = opts.open,
+                stack = opts.stack,
+                on_pop = on_pop,
+                pages = opts.pages,
             },
         },
     }
+    local id = "pond_" .. opts.kind .. "_drawer"
+    local shown = util.linger(opts.open, theme.panel.collapse_all_duration)
+    return displays.each_output(function(name)
+        return panel {
+            id = name and id .. "_" .. name or id,
+            namespace = "mantle-pond-" .. opts.kind .. "-drawer",
+            layer = "top",
+            output = name or "active",
+            anchor = { top = true, bottom = true, left = true, right = true },
+            exclusive_zone = false,
+            -- Back over the sidebar's `window_gap`, so cards keep Pond's x.
+            margin = { left = -theme.sidebar.window_gap },
+            width = "fill",
+            height = "fill",
+            visible = displays.on_target(name, shown),
+            keyboard_interactivity = opts.keyboard or "on_demand",
+            on_escape = on_pop,
+            child = rect {
+                width = "fill",
+                height = "fill",
+                children = {
+                    scrim { showing = opts.open, transparent = true, on_dismiss = ui_state.close_drawer },
+                    stack,
+                },
+            },
+        }
+    end)
 end
 
 return M

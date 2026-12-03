@@ -31,7 +31,7 @@ local idle_fade = require("modules.global.idle")
 -- Not a surface: battery side effects.
 require("modules.global.power_events")
 
--- `sidebar`, `notification_center` and `notification_toasts` are lists, one panel per output.
+-- Sidebar-attached surfaces are lists, one panel per output (`lib/displays.lua`).
 local surfaces = {}
 for _, entry in ipairs({
     wallpaper.desktop,

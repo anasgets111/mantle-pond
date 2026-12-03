@@ -3,6 +3,7 @@
 -- action, and its Update starts the same run (`lib/updates.lua`), so the badge and toasts follow it.
 local theme = require("config.theme")
 local util = require("lib.util")
+local displays = require("lib.displays")
 local ui_state = require("lib.ui_state")
 local updates = require("lib.updates")
 local scrim = require("components.scrim")
@@ -159,27 +160,32 @@ local card = rect {
     },
 }
 
-return panel {
-    id = "pond_updates_popup",
-    namespace = "mantle-pond-updates",
-    layer = "overlay",
-    output = "active",
-    anchor = { top = true, bottom = true, left = true, right = true },
-    exclusive_zone = false,
-    -- Back over the sidebar's `window_gap`, so cards keep Pond's x.
-    margin = { left = -theme.sidebar.window_gap },
-    width = "fill",
-    height = "fill",
-    visible = util.linger(open, theme.notifications.panel_duration),
-    keyboard_interactivity = "on_demand",
-    on_escape = ui_state.close_popup,
-    child = rect {
+local shown = util.linger(open, theme.notifications.panel_duration)
+
+-- On the focused output's sidebar (`shell.qml:102`), one panel per output (`lib/displays.lua`).
+return displays.each_output(function(name)
+    return panel {
+        id = name and "pond_updates_popup_" .. name or "pond_updates_popup",
+        namespace = "mantle-pond-updates",
+        layer = "overlay",
+        output = name or "active",
+        anchor = { top = true, bottom = true, left = true, right = true },
+        exclusive_zone = false,
+        -- Back over the sidebar's `window_gap`, so cards keep Pond's x.
+        margin = { left = -theme.sidebar.window_gap },
         width = "fill",
         height = "fill",
-        geometry = screen_geo,
-        children = {
-            scrim { showing = open, transparent = true, on_dismiss = ui_state.close_popup },
-            card,
+        visible = displays.on_target(name, shown),
+        keyboard_interactivity = "on_demand",
+        on_escape = ui_state.close_popup,
+        child = rect {
+            width = "fill",
+            height = "fill",
+            geometry = screen_geo,
+            children = {
+                scrim { showing = open, transparent = true, on_dismiss = ui_state.close_popup },
+                card,
+            },
         },
-    },
-}
+    }
+end)
