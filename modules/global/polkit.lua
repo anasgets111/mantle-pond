@@ -99,6 +99,8 @@ return panel {
     layer = "overlay",
     anchor = { top = true, bottom = true, left = true, right = true },
     exclusive_zone = false,
+    -- Back over the sidebar's `window_gap`, so cards keep Pond's x.
+    margin = { left = -theme.sidebar.window_gap },
     width = "fill",
     height = "fill",
     visible = shown,

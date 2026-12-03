@@ -230,6 +230,8 @@ theme.font = {
 -- Sidebar geometry and motion (Theme.qml).
 theme.sidebar = {
     outer_margin = 10,
+    -- Not in Pond (niri's `gaps 10` makes it there): kept clear between the sidebar and windows.
+    window_gap = 10,
     expanded_width = 156,
     collapsed_width = 48,
     card_radius = 16,

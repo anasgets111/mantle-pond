@@ -1,5 +1,5 @@
 -- Collapsible left sidebar panel (`Sidebar.qml`):
--- Anchored left/top/bottom, `exclusive_zone` tracks expanded (166px) vs collapsed (58px) width,
+-- Anchored left/top/bottom, `exclusive_zone` tracks expanded (166px) vs collapsed (58px) width plus `window_gap`,
 -- automatic click-through gap between top and bottom stacks, and `compositor_blur` on translucent cards.
 local theme = require("config.theme")
 local ui_state = require("lib.ui_state")
@@ -21,6 +21,7 @@ local SURFACE_WIDTH = theme.sidebar.outer_margin + theme.sidebar.expanded_width 
 
 local exclusive_zone = ui_state.sidebar_expanded:map(function(expanded)
     return theme.sidebar.outer_margin
+        + theme.sidebar.window_gap
         + (expanded and theme.sidebar.expanded_width or theme.sidebar.collapsed_width)
 end)
 
