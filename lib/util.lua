@@ -99,17 +99,6 @@ function util.with(source, key, value)
     return copy
 end
 
-function util.battery_is_draining(battery_state)
-    return battery_state == "discharging" or battery_state == "empty"
-end
-
-util.battery_thresholds = { low = 20, critical = 10, suspend = 8 }
-
-function util.battery_at_most(battery, percent)
-    return battery ~= nil and battery.present and util.battery_is_draining(battery.state)
-        and battery.percent <= percent
-end
-
 function util.battery_glyph(battery)
     if battery == nil or not battery.present then
         return icons.battery_ac

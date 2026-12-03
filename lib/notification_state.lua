@@ -40,23 +40,6 @@ end, false):on_change(function(quiet)
     mantle.notifications:set_quiet(quiet)
 end)
 
--- Pond's one transient: the newest unseen, unexpired notification that DND or screen sharing does
--- not quiet (critical breaks through), hidden while the center is open. The expanded sidebar shows
--- it inline; the toast shows it while the sidebar is collapsed.
-M.transient = computed({ mantle.notifications, M.popup_seen, M.sharing, ui_state.popup_showing("notifications") },
-    function(inbox, seen, sharing, center_open)
-        if center_open or inbox == nil then
-            return false
-        end
-        local quiet = inbox.dnd or sharing
-        for _, n in ipairs(inbox.feed or {}) do
-            if not n.expired and not seen[notifications.notification_key(n)] and not (quiet and n.urgency ~= "critical") then
-                return n
-            end
-        end
-        return false
-    end, false)
-
 -- Retire the popup while retaining its history entry.
 function M.hide_popup(notification)
     M.popup_seen:set(util.with(M.popup_seen:get(), notifications.notification_key(notification), true))
@@ -73,9 +56,8 @@ function M.open_history()
     M.mark_popups_seen()
 end
 
--- Tables keep dynamic notification IDs from growing the signal registry.
+-- A table keeps dynamic group keys from growing the signal registry.
 M.expanded_groups = disclosure.state("notification_expanded_groups", {})
-M.expanded_messages = disclosure.state("notification_expanded_messages", {})
 
 -- One native field buffer; the ID keeps Send on A from sending B's draft.
 local reply_draft_id = state("notification_reply_draft_id", 0)
@@ -107,13 +89,11 @@ local function prune(signal, live)
 end
 
 mantle.notifications:on_change(function(inbox)
-    local ids, keys, groups = {}, {}, {}
+    local keys, groups = {}, {}
     for _, notification in ipairs((inbox and inbox.feed) or {}) do
-        ids[tostring(notification.id)] = true
         keys[notifications.notification_key(notification)] = true
         groups[notifications.group_key(notification)] = true
     end
-    prune(M.expanded_messages, ids)
     prune(M.popup_seen, keys)
     prune(M.expanded_groups, groups)
 end)
@@ -145,12 +125,74 @@ function M.send_reply(id)
     M.clear_reply(id)
 end
 
+local function normalize(value)
+    return (tostring(value or ""):lower():gsub("%.desktop$", ""):gsub("[^%w]+", ""))
+end
+
+-- `NiriMsg.appMatches`: one desktop entry for both, else a normalized id or name match.
+local function sender_window(n)
+    local wanted = n.desktop_entry or n.app_name
+    if wanted == "" then
+        return nil
+    end
+    local apps = mantle.applications:get()
+    local target = util.app_entry(apps, wanted)
+    return util.find((mantle.windows:get() or {}).windows or {}, function(window)
+        local entry = util.app_entry(apps, window.app_id)
+        if entry and target then
+            return entry.id == target.id
+        end
+        return window.app_id ~= "" and
+            util.find({ window.app_id, entry and entry.id, entry and entry.name }, function(value)
+                return normalize(value) == normalize(wanted)
+            end) ~= nil
+    end)
+end
+
+-- A click on any card (`State.qml:252-261`): the default action, else focus the sender's window;
+-- either way the notification goes and the centre closes.
+function M.activate(n)
+    if n.has_default_action then
+        mantle.notifications:invoke_action(n.id, "default")
+    else
+        local window = sender_window(n)
+        if window then
+            mantle.windows:focus(window.id)
+        end
+    end
+    mantle.notifications:dismiss(n.id)
+    if ui_state.active_popup:get() == "notifications" then
+        ui_state.close_popup()
+    end
+end
+
 function M.toggle_group(key)
     toggle_key(M.expanded_groups, key)
 end
 
-function M.toggle_message(id)
-    toggle_key(M.expanded_messages, tostring(id))
-end
+-- Pond's one transient: the newest unseen notification younger than its urgency's timeout
+-- (`State.qml:122`, not the sender's) that DND or screen sharing does not quiet (critical breaks
+-- through), hidden while the center is open. A hovered toast or a reply draft holds the one shown.
+-- The expanded sidebar shows it inline; the toast shows it while the sidebar is collapsed.
+local TIMEOUT = { low = 3, normal = 8, critical = 15 }
+---@type string|false
+local shown_key = false
+M.transient = computed({ mantle.notifications, M.popup_seen, M.sharing, ui_state.popup_showing("notifications"),
+        mantle.clock, hover("pond_toast_stack"), M.reply_pending },
+    function(inbox, seen, sharing, center_open, clock, held, replying)
+        local quiet = inbox and (inbox.dnd or sharing)
+        for _, n in ipairs((not center_open and inbox and inbox.feed) or {}) do
+            local key = notifications.notification_key(n)
+            local fresh = ((held or replying) and key == shown_key)
+                or (clock and clock.time - (n.timestamp or 0) < (TIMEOUT[n.urgency] or 8))
+                or (clock == nil and not n.expired)
+            if fresh and not seen[key] and not (quiet and n.urgency ~= "critical") then
+                shown_key = key
+                return n
+            end
+        end
+        shown_key = false
+        return false
+    end, false)
 
 return M

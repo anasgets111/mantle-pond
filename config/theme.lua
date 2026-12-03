@@ -339,6 +339,11 @@ theme.feedback = {
     charging_text = theme.battery_charging,
     unplugged_surface = "#343024",
     unplugged_text = theme.battery_low_yellow,
+    -- Low-battery alert by tier (`battery/State.qml:17-18`, `Notification.qml`).
+    low_text = { [10] = theme.battery_low_yellow, [5] = theme.battery_low_orange, [3] = theme.battery_low_red },
+    low_surface = { [10] = "#343024", [5] = "#342A24", [3] = "#3E2222" },
+    alert_width = 140,
+    dismiss_size = 24,
 }
 
 -- Lock screen (lockscreen/frontend/Theme.qml, Layout.qml): fixed across all five themes.
@@ -525,6 +530,8 @@ theme.settings = {
     body_width = 520,
     row_height = 51,
     row_gap = 8,
+    -- An open accordion row (`appearance/Panel.qml` brightness).
+    accordion_open = 109,
     -- A row's right inset when it ends in a control, and its chevron.
     trailing_inset = 7,
     chevron = 16,
@@ -575,6 +582,16 @@ theme.settings = {
     info_icons_width = 81,
     info_arch_width = 151,
     info_arch_height = 43,
+}
+
+-- Manual page and its navigation tutorial (`settings/manual/*.qml`): fixed colours, as in Pond.
+theme.manual = {
+    outline = "#4A4A4A",
+    window = "#303030",
+    window_line = theme.rgba_hex(1, 1, 1, 0.2),
+    tab_track = "#1D1D1D",
+    tab_hover = theme.rgba_hex(1, 1, 1, 0.1),
+    contact = "#CBA6F7",
 }
 
 -- Appearance theme tiles (appearance/Panel.qml): position in the 580 px card, resting turn, and each
@@ -640,5 +657,6 @@ theme.theme_tiles = {
 }
 theme.theme_tile_rest = theme.rgba_hex(1, 1, 1, 0.1)
 theme.info_index_border = theme.rgba_hex(1, 1, 1, 0.15)
+theme.info_contact = "#CBA6F7"
 
 return theme

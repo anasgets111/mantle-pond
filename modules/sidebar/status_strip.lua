@@ -8,43 +8,7 @@ local recorder = require("lib.screen_recording")
 local audio_lib = require("lib.audio")
 local updates = require("lib.updates")
 local card = require("components.card")
-
--- Pond 5-dot updating indicator (`updates/Indicator.qml`): one lit dot, stepping every 500 ms.
-local DOT_POSITIONS = {
-    { x = 6,  y = 0 },
-    { x = 12, y = 6 },
-    { x = 6,  y = 12 },
-    { x = 0,  y = 6 },
-    { x = 6,  y = 6 },
-}
-
-local function updating_dots(visible_sig)
-    local dots = {}
-    for index, pos in ipairs(DOT_POSITIONS) do
-        -- Frame k holds for 500 ms, then jumps to k + 1; the sixth closes the loop.
-        local frames = {}
-        for frame = 1, 6 do
-            frames[frame] = (frame - 1) % 5 + 1 == index and theme.update_dots[index] or theme.update_dot_dim
-        end
-        dots[index] = rect {
-            width = 4,
-            height = 4,
-            radius = 2,
-            margin = { left = pos.x, top = pos.y },
-            background = theme.update_dot_dim,
-            animate = {
-                background = { duration = 500, easing = { steps = 1 }, keyframes = frames, loops = "infinite" },
-            },
-        }
-    end
-    return rect {
-        width = 16,
-        height = 16,
-        visible = visible_sig,
-        align_v = "center",
-        children = dots,
-    }
-end
+local updating_dots = require("components.updating_dots")
 
 local mic_muted = mantle.audio:map(function(audio)
     local source = audio_lib.active_device(audio.sources)
@@ -65,33 +29,7 @@ local privacy_state = computed({ mantle.privacy, mic_muted }, function(privacy, 
     }
 end, { any = false, camera = false, mic = false, mic_muted = false, screenshare = false })
 
-local update_badge_state = computed({ updates.phase, mantle.updates }, function(phase, raw)
-    if raw == nil or raw.package_manager == nil then
-        return { visible = false, kind = "", label = "", accent = theme.update_accent }
-    end
-    if phase == "running" then
-        return { visible = true, kind = "updating", label = "Updating", accent = theme.update_accent }
-    elseif phase == "done" then
-        if raw.reboot_required then
-            return { visible = true, kind = "restart", label = "Restart", accent = theme.update_accent }
-        end
-        return { visible = true, kind = "complete", label = "Update complete", accent = theme.update_complete }
-    elseif phase == "failed" or phase == "issues" then
-        return {
-            visible = true,
-            kind = "failed",
-            label = phase == "failed" and "Update failed" or "Tool issues",
-            accent = phase == "failed" and theme.status_red or theme.status_peach,
-        }
-    elseif phase == "pending" then
-        local n = #(raw.packages or {})
-        local label = n == 1 and "1 update" or string.format("%d updates", n)
-        return { visible = true, kind = "available", label = label, accent = theme.update_accent }
-    elseif raw.reboot_required then
-        return { visible = true, kind = "restart", label = "Restart", accent = theme.update_accent }
-    end
-    return { visible = false, kind = "", label = "", accent = theme.update_accent }
-end, { visible = false, kind = "", label = "", accent = theme.update_accent })
+local update_badge_state = updates.badge
 
 local function privacy_pill(glyph, color, visible_sig, name, on_click)
     return rect {

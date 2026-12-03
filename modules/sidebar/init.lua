@@ -4,6 +4,7 @@
 local theme = require("config.theme")
 local ui_state = require("lib.ui_state")
 local minimap = require("lib.minimap")
+local displays = require("lib.displays")
 
 local clock_card = require("modules.sidebar.clock_card")
 local minimap_card = require("modules.sidebar.minimap_card")
@@ -29,57 +30,64 @@ local keyboard_mode = minimap.is_dragging:map(function(dragging)
     return dragging and "exclusive" or "none"
 end)
 
-return panel {
-    id = "pond_sidebar",
-    namespace = "mantle-pond-sidebar",
-    layer = "top",
-    output = "all",
-    anchor = { left = true, top = true, bottom = true },
-    width = SURFACE_WIDTH,
-    exclusive_zone = exclusive_zone,
-    keyboard_interactivity = keyboard_mode,
-    on_escape = minimap.cancel_drag,
-    child = function(output)
-        return rect {
-            width = "fill",
-            height = "fill",
-            clip = "none",
-            children = {
-                column {
-                    width = "fill",
-                    height = "fill",
-                    padding = { top = theme.sidebar.outer_margin, bottom = theme.sidebar.outer_margin },
-                    children = {
-                        -- Top card stack.
-                        column {
-                            width = "fill",
-                            spacing = theme.sidebar.card_gap,
-                            children = {
-                                clock_card(output),
-                                minimap_card.card(output),
-                                media_card(output),
-                                notifications_card(output),
-                                status_strip(output),
-                                feedback.keyboard_inline(output),
+-- Only on the chosen outputs (`shell.qml:102`): hidden, a panel reserves no zone.
+return displays.each_output(function(name)
+    return panel {
+        id = name and "pond_sidebar_" .. name or "pond_sidebar",
+        namespace = "mantle-pond-sidebar",
+        layer = "top",
+        output = name or "all",
+        visible = name and displays.has_sidebar(name) or true,
+        anchor = { left = true, top = true, bottom = true },
+        width = SURFACE_WIDTH,
+        exclusive_zone = exclusive_zone,
+        keyboard_interactivity = keyboard_mode,
+        on_escape = minimap.cancel_drag,
+        child = function(output)
+            return rect {
+                width = "fill",
+                height = "fill",
+                clip = "none",
+                children = {
+                    column {
+                        width = "fill",
+                        height = "fill",
+                        padding = { top = theme.sidebar.outer_margin, bottom = theme.sidebar.outer_margin },
+                        children = {
+                            -- Top card stack.
+                            column {
+                                width = "fill",
+                                spacing = theme.sidebar.card_gap,
+                                -- The collapsed minimap fits between the stacks (`minimap_card.lua`).
+                                geometry = geometry("pond_sidebar_top_" .. output),
+                                children = {
+                                    clock_card(output),
+                                    minimap_card.card(output),
+                                    media_card(output),
+                                    notifications_card(output),
+                                    status_strip(output),
+                                    feedback.keyboard_inline(output),
+                                },
                             },
-                        },
-                        -- Unpainted spacer: claims no input region, keeping desktop click-through.
-                        rect { height = "fill" },
-                        -- Bottom card stack.
-                        column {
-                            width = "fill",
-                            margin = { left = theme.sidebar.outer_margin },
-                            spacing = theme.sidebar.card_gap,
-                            children = {
-                                screenshot_card(output),
-                                feedback.brightness_inline(output),
-                                bottom_controls(output),
+                            -- Unpainted spacer: claims no input region, keeping desktop click-through.
+                            rect { height = "fill" },
+                            -- Bottom card stack.
+                            column {
+                                width = "fill",
+                                margin = { left = theme.sidebar.outer_margin },
+                                spacing = theme.sidebar.card_gap,
+                                geometry = geometry("pond_sidebar_bottom_" .. output),
+                                children = {
+                                    screenshot_card(output),
+                                    feedback.brightness_inline(output),
+                                    bottom_controls(output),
+                                },
                             },
                         },
                     },
+                    minimap_card.drag_ghost(output),
                 },
-                minimap_card.drag_ghost(output),
-            },
-        }
-    end,
-}
+            }
+        end,
+    }
+end)

@@ -1,14 +1,26 @@
--- The one player the media panel, the bar and the media keys act on. A pick is kept by id, so a
--- player quitting never shifts the choice onto another. A player that starts playing takes over
--- unless the chosen one is playing too.
+-- The one player the media card and the media keys act on (`media/State.qml`). A pick is kept by
+-- id, so a player quitting never shifts the choice onto another. A player that starts playing takes
+-- over unless the chosen one is playing too.
 local util = require("lib.util")
 
 local media = {}
 
 local chosen = state("media_player_id", "")
 
+-- Players with two of a title, an artist or album, and cover art (`State.qml:9-12`).
+local function available(players)
+    return util.filter(players or {}, function(player)
+        local count = 0
+        for _, field in ipairs({ player.title, player.artist .. player.album, player.art_url }) do
+            if util.trim(field) ~= "" then
+                count = count + 1
+            end
+        end
+        return count >= 2
+    end)
+end
+
 local function pick(players, id)
-    players = players or {}
     return util.find(players, function(player) return player.id == id end)
         or util.find(players, function(player) return player.play_state == "playing" end)
         or players[1]
@@ -16,16 +28,30 @@ local function pick(players, id)
 end
 
 media.selected = computed({ mantle.mpris, chosen }, function(mpris, id)
-    return pick(mpris and mpris.players, id)
+    return pick(available(mpris and mpris.players), id)
 end, false)
 
-function media.select(id)
-    chosen:set(id)
-end
+-- Shown while any player, rich or not, plays and for ten minutes after (`State.qml:16,33-40`).
+-- `delay` caps at 60 s, so the stop is stamped.
+local any_playing = mantle.mpris:map(function(mpris)
+    return util.find((mpris and mpris.players) or {}, function(player)
+        return player.play_state == "playing"
+    end) ~= nil
+end, false)
+local stopped_at = state("media_stopped_at", 0)
+any_playing:on_change(function(playing)
+    if not playing then
+        stopped_at:set(os.time())
+    end
+end)
+media.shown = computed({ media.selected, any_playing, stopped_at, mantle.clock },
+    function(player, playing, stopped, clock)
+        return player ~= false and (playing or (clock ~= nil and clock.time - stopped < 600))
+    end, false)
 
 local was_playing = {}
 mantle.mpris:on_change(function(mpris)
-    local players = (mpris and mpris.players) or {}
+    local players = available(mpris and mpris.players)
     local current = pick(players, chosen:get())
     local now = {}
     for _, player in ipairs(players) do
@@ -37,47 +63,6 @@ mantle.mpris:on_change(function(mpris)
     end
     was_playing = now
 end)
-
-local STREAM_FIELDS = { "binary", "process_name", "name", "icon" }
-
--- A player's own process owns its streams. Name matching is the fallback: Chromium plays from a
--- utility process, and a sandboxed app's streams report a pid from inside its sandbox.
-media.streams = computed({ media.selected, mantle.audio }, function(player, audio)
-    if not player or not audio or not audio.apps then
-        return {}
-    end
-    local names = {}
-    for _, name in ipairs({ player.desktop_entry, player.id:match("^[^.]+"), player.identity }) do
-        if name ~= "" then
-            names[name:lower()] = true
-        end
-    end
-    local by_pid, by_name = {}, {}
-    for _, app in ipairs(audio.apps) do
-        if not app.recording then
-            if app.pid == player.pid then
-                by_pid[#by_pid + 1] = app
-            else
-                for _, field in ipairs(STREAM_FIELDS) do
-                    local value = app[field]
-                    if value and names[value:lower()] then
-                        by_name[#by_name + 1] = app
-                        break
-                    end
-                end
-            end
-        end
-    end
-    local matched = #by_pid > 0 and by_pid or by_name
-    -- A browser publishes one player for every tab; the playing tab's stream names its title.
-    local playing = {}
-    for _, app in ipairs(matched) do
-        if player.title ~= "" and app.media_name and app.media_name:find(player.title, 1, true) then
-            playing[#playing + 1] = app
-        end
-    end
-    return #playing > 0 and playing or matched
-end, {})
 
 action("media.control", function(command)
     local player = media.selected:get()

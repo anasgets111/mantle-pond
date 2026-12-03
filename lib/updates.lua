@@ -34,6 +34,9 @@ local pacnew = state("updates_pacnew", {})
 -- Which `requires` binaries are on `PATH`; named state keeps the last answer while a reload re-probes.
 local tools_present = state("updates_tools_present", {})
 local restart_asked = disclosure.state("updates_restart_asked", false)
+-- `updates/State.qml` `after`: a session action queued for when the running update ends, failed or not.
+local after_action = state("updates_after", "")
+local AFTER = { reboot = true, poweroff = true }
 
 local polkit = mantle.polkit:map(function(agent) return agent.active end, false)
 
@@ -52,6 +55,36 @@ local function is_busy(updates, current)
     return updates.checking or model.phase(updates, current) == "running"
 end
 local busy = computed({ mantle.updates, run }, is_busy, true)
+
+-- The badge (`updates/Badge.qml`): what it shows and what a click does. Sidebar and Settings hub read it.
+local HIDDEN = { visible = false, kind = "", label = "", accent = theme.update_accent }
+local badge = computed({ phase, mantle.updates }, function(name, raw)
+    if raw == nil or raw.package_manager == nil then
+        return HIDDEN
+    elseif name == "running" then
+        return { visible = true, kind = "updating", label = "Updating", accent = theme.update_accent }
+    elseif name == "failed" or name == "issues" then
+        return {
+            visible = true,
+            kind = "failed",
+            label = name == "failed" and "Update failed" or "Tool issues",
+            accent = name == "failed" and theme.status_red or theme.status_peach,
+        }
+    elseif name == "pending" then
+        return {
+            visible = true,
+            kind = "available",
+            label = model.plural(#raw.packages, "update"),
+            accent = theme
+                .update_accent
+        }
+    elseif raw.reboot_required then
+        return { visible = true, kind = "restart", label = "Restart", accent = theme.update_accent }
+    elseif name == "done" then
+        return { visible = true, kind = "complete", label = "Update complete", accent = theme.update_complete }
+    end
+    return HIDDEN
+end, HIDDEN)
 
 local pacman_log = mantle.updates:map(function(updates)
     local own = {}
@@ -161,8 +194,28 @@ local function probe_tools()
     end)
 end
 
+local advance
+
+-- `State.qml`: "complete" clears after an hour. Re-armed at load, since a reload drops timers.
+local function expire(current)
+    if model.outcome(current) ~= "done" or current.read then
+        return
+    end
+    timer(math.max(1, (current.finished_at + 3600 - os.time()) * 1000), function()
+        if run:get().started_at == current.started_at then
+            advance(model.read(run:get()))
+        end
+    end)
+end
+
 -- A toast never carries the `.pacnew` count, so it need not wait for the rescan.
 local function finished(current)
+    local queued = after_action:get()
+    after_action:set("")
+    if AFTER[queued] then
+        process.detach("systemctl", { queued })
+    end
+    expire(current)
     scan_pacnew()
     probe_tools()
     local outcome, updates = model.outcome(current), mantle.updates:get()
@@ -172,7 +225,6 @@ local function finished(current)
         restart and { "details", "restart" } or { "details" })
 end
 
-local advance
 
 -- Stops at the first non-zero exit. `env` turns a command missing from `PATH` into exit 127, so
 -- `nil` is a signal or a reload's kill.
@@ -236,6 +288,7 @@ local function begin(kind, names)
     end
     tool_buf = {}
     tool_log:set({})
+    after_action:set("")
     dismiss_toasts()
     advance(model.start(kind, names, os.time(), updates))
     if kind == "system" then
@@ -261,8 +314,12 @@ local function retry_tools()
     begin("tools", runnable_names({}, tools_present:get(), only))
 end
 
-local function dismiss()
+local function read()
     advance(model.read(run:get()))
+end
+
+local function dismiss()
+    read()
     if panel_showing:get() then
         ui.active_modal:set("")
     end
@@ -360,6 +417,13 @@ end)
 probe_tools()
 scan_pacnew()
 local current = run:get()
+-- A reload killed the tool: the update did not finish, so nothing queued may restart the machine.
+if current.stage == "tools" then
+    after_action:set("")
+end
+if current.finished_at then
+    expire(current)
+end
 advance(model.tool_exit(current, current.started_at, current.tool, nil, nil, os.time()))
 reconcile()
 
@@ -373,12 +437,19 @@ return {
     view = phase:map(function(name) return model.VIEW[name] or "idle" end),
     look = look,
     busy = busy,
+    badge = badge,
+    after_action = after_action,
+    -- Toggles, as Pond's does.
+    after = function(action)
+        after_action:set(after_action:get() == action and "" or action)
+    end,
     progress = computed({ mantle.updates, run }, model.progress, model.progress(nil, {})),
     log_lines = log_lines,
     runnable_names = runnable_names,
     install = install,
     update_tools = function(names) begin("tools", names) end,
     retry_tools = retry_tools,
+    read = read,
     dismiss = dismiss,
     notification_action = notification_action,
 }

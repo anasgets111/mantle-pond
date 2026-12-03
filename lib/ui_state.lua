@@ -331,5 +331,11 @@ action("modal.launcher", function() M.toggle_modal("launcher") end)
 action("modal.clipboard", function() M.toggle_modal("clipboard") end)
 action("modal.settings", function() M.toggle_modal("settings") end)
 action("modal.close", function() M.active_modal:set("") end)
+action("manual.open", function() M.open_settings("manual") end)
+-- Pond's `settings open <page>`: no page is the hub. ponytail: an unknown page shows the last one
+-- (`settings/init.lua` holds the page set); Pond ignores it.
+action("settings.open", function(page)
+    M.open_settings(page ~= "" and page or nil)
+end)
 
 return M

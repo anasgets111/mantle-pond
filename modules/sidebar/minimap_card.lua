@@ -6,8 +6,14 @@ local icons = require("config.icons")
 local ui_state = require("lib.ui_state")
 local minimap = require("lib.minimap")
 local card = require("components.card")
+local util = require("lib.util")
+local displays = require("lib.displays")
 
 local DRAG_THRESHOLD = 6
+-- Shared by every sidebar: Pond keeps `openDisplays` per map, but only the first sidebar has sections.
+local open_displays = state("pond_minimap_open_displays", {})
+-- Outputs whose collapsed strip already follows the active workspace.
+local revealing = {}
 
 -- Pond eases a collapsed row only once fully collapsed (`Map.qml:730-731`), so rows built while
 -- hidden snap into place on reveal.
@@ -507,14 +513,111 @@ function M.card(output)
     local map_hover = hover("pond_minimap_" .. output)
     local collapsed_scroll = scroll("pond_minimap_collapsed_scroll_" .. output)
 
-    local pad_rows = rows_sig:map(function(rows)
-        local missing = math.max(0, theme.workspace.grid_min_rows - #rows)
-        local out = {}
-        for i = 1, missing do
-            out[i] = i
+    -- The first sidebar also lists outputs without one, under "Display N" headers (`Map.qml:28-31`).
+    local pinned = computed({ displays.sidebars, displays.order }, function(sidebars, names)
+        local has = {}
+        for _, name in ipairs(sidebars) do
+            has[name] = true
         end
-        return out
-    end)
+        return sidebars[1] == output and util.filter(names, function(name) return not has[name] end) or {}
+    end, {})
+    local headed = pinned:map(function(names) return #names > 0 end)
+
+    -- `Map.qml:183-222`: own section open by default, the others closed.
+    local function open_of(name)
+        return computed({ open_displays, headed }, function(open, has_header)
+            local on = open[name]
+            if on == nil then
+                on = name == output
+            end
+            return on or (name == output and not has_header)
+        end)
+    end
+
+    local function header(name, shown)
+        local header_hover = hover("pond_minimap_display_" .. output .. "_" .. name)
+        local open = open_of(name)
+        return row {
+            width = theme.sidebar.expanded_width,
+            height = open:map(function(on) return on and 28 or 40 end),
+            margin = { left = theme.sidebar.outer_margin },
+            padding = { left = 12, right = 12 },
+            align_v = "center",
+            visible = shown,
+            hover = header_hover,
+            cursor = "pointer",
+            accessible_name = "Display " .. name,
+            on_click = function()
+                open_displays:set(util.with(open_displays:get(), name, not open:get()))
+            end,
+            children = {
+                text {
+                    width = "fill",
+                    content = displays.order:map(function(names)
+                        for index, entry in ipairs(names) do
+                            if entry == name then
+                                return "Display " .. index
+                            end
+                        end
+                        return "Display"
+                    end),
+                    font = theme.font.body,
+                    font_size = 13,
+                    font_weight = 500,
+                    foreground = theme.color("sidebarForeground"),
+                    opacity = header_hover:map(function(on) return on and 1 or 0.7 end),
+                },
+                image {
+                    source = icons.asset.appearance_chevron,
+                    width = 16,
+                    height = 16,
+                    rotate = open:map(function(on) return on and 180 or 0 end),
+                },
+            },
+        }
+    end
+
+    local function grid(rows, name)
+        local pad_rows = rows:map(function(list)
+            local out = {}
+            for i = 1, math.max(0, theme.workspace.grid_min_rows - #list) do
+                out[i] = i
+            end
+            return out
+        end)
+        return column {
+            width = "fill",
+            visible = open_of(name),
+            padding = { top = theme.workspace.row_gap / 2, bottom = theme.workspace.row_gap / 2 },
+            children = {
+                list {
+                    direction = "vertical",
+                    width = "fill",
+                    items = rows,
+                    key = function(ws)
+                        return ws.id
+                    end,
+                    each = function(ws)
+                        return expanded_workspace_row(ws, output, rows, map_hover)
+                    end,
+                },
+                list {
+                    direction = "vertical",
+                    width = "fill",
+                    visible = pad_rows:map(function(items)
+                        return #items > 0
+                    end),
+                    spacing = theme.workspace.row_gap,
+                    margin = { top = theme.workspace.row_gap / 2 },
+                    items = pad_rows,
+                    key = function(index)
+                        return "pad_" .. tostring(index)
+                    end,
+                    each = placeholder_dot_row,
+                },
+            },
+        }
+    end
 
     -- Expanded wrapper spans `outer_margin + expanded_width` so workspace number pills can straddle
     -- the card's left edge without being clipped.
@@ -541,37 +644,68 @@ function M.card(output)
             -- Interactive workspace rows + placeholder dot rows layered over the card.
             column {
                 width = "fill",
-                padding = { top = theme.workspace.row_gap / 2, bottom = theme.workspace.row_gap / 2 },
                 children = {
+                    header(output, headed),
+                    grid(rows_sig, output),
                     list {
                         direction = "vertical",
                         width = "fill",
-                        items = rows_sig,
-                        key = function(ws)
-                            return ws.id
+                        items = pinned,
+                        key = function(name)
+                            return name
                         end,
-                        each = function(ws)
-                            return expanded_workspace_row(ws, output, rows_sig, map_hover)
+                        each = function(name)
+                            return column {
+                                width = "fill",
+                                children = {
+                                    rect {
+                                        width = theme.sidebar.expanded_width - 24,
+                                        height = 1,
+                                        margin = { left = theme.sidebar.outer_margin + 12 },
+                                        background = theme.color("sidebarDivider"),
+                                    },
+                                    header(name, true),
+                                    grid(minimap.rows_for(name), name),
+                                },
+                            }
                         end,
-                    },
-                    list {
-                        direction = "vertical",
-                        width = "fill",
-                        visible = pad_rows:map(function(items)
-                            return #items > 0
-                        end),
-                        spacing = theme.workspace.row_gap,
-                        margin = { top = theme.workspace.row_gap / 2 },
-                        items = pad_rows,
-                        key = function(index)
-                            return "pad_" .. tostring(index)
-                        end,
-                        each = placeholder_dot_row,
                     },
                 },
             },
         },
     }
+
+    -- Collapsed strip: as tall as the stacks leave free, scrolled to the active workspace (`Map.qml:652-668`).
+    -- The strip's own height is in the top stack's, so it cancels out.
+    local strip_geo = geometry("pond_minimap_strip_" .. output)
+    local strip_max = computed(
+        { geometry("pond_sidebar_top_" .. output), geometry("pond_sidebar_bottom_" .. output), strip_geo },
+        function(top, bottom, strip)
+            if not (top and bottom and strip) or bottom.height == 0 then
+                return 512
+            end
+            return math.max(56, bottom.y - theme.sidebar.card_gap - top.y - (top.height - strip.height))
+        end, 512)
+    if not revealing[output] then
+        revealing[output] = true
+        -- Keyed on the height too, so a resize reveals again; once now for a reload.
+        local follow = computed({ rows_sig, strip_max, ui_state.sidebar_shown }, function(rows, max, exp)
+            for index, ws in ipairs(rows) do
+                if ws.active and not exp then
+                    return index .. ":" .. max
+                end
+            end
+            return ""
+        end, "")
+        local function reveal(key)
+            local index = tonumber(key:match("^%d+"))
+            if index then
+                collapsed_scroll:reveal(index)
+            end
+        end
+        follow:on_change(reveal)
+        reveal(follow:get())
+    end
 
     -- Collapsed numbered strip card (48px wide, placed at `x = outer_margin`).
     local collapsed_layer = card {
@@ -585,7 +719,8 @@ function M.card(output)
         child = list {
             direction = "vertical",
             width = "fill",
-            max_height = 512,
+            max_height = strip_max,
+            geometry = strip_geo,
             scroll = collapsed_scroll,
             items = rows_sig,
             key = function(ws)

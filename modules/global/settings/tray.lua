@@ -1,9 +1,7 @@
 -- Status notifier items along the top of the Settings hub (`settings/Tray.qml`). Left click
 -- activates (or opens the menu of a menu-only item) and closes Settings; right click opens the
--- item's DBusMenu as a Pond dropdown; middle click is the secondary action.
---
--- ponytail: the menu opens centred under the strip, not under the clicked icon. Upgrade: anchor it
--- to the button's `geometry`.
+-- item's DBusMenu as a Pond dropdown under its icon; middle click is the secondary action. Escape
+-- steps back one level.
 local theme = require("config.theme")
 local util = require("lib.util")
 local ui_state = require("lib.ui_state")
@@ -14,6 +12,8 @@ local S = theme.settings
 -- Tray item id whose menu is open, and the submenu ids walked into, outermost first.
 local menu_item = state("pond_tray_menu_item", "")
 local menu_path = state("pond_tray_menu_path", {})
+-- The clicked icon's centre on the full-screen layer.
+local menu_x = state("pond_tray_menu_x", 0)
 local menu_open = menu_item:map(function(id)
     return id ~= ""
 end)
@@ -21,6 +21,16 @@ end)
 local function close_menu()
     menu_item:set("")
     menu_path:set({})
+end
+
+-- `Tray.qml` `back`: up one level, or close from the top.
+local function back()
+    local path = { table.unpack(menu_path:get()) }
+    if #path == 0 then
+        return close_menu()
+    end
+    path[#path] = nil
+    menu_path:set(path)
 end
 
 ui_state.settings_showing:on_change(close_menu)
@@ -61,7 +71,8 @@ local options = computed({ entries, menu_path }, function(level, path)
     return out
 end, {})
 
-local function open_menu(item)
+local function open_menu(item, box)
+    menu_x:set(box.x + box.width / 2)
     if not item.menu then
         return mantle.tray:context_menu(item.id, 0, 0)
     end
@@ -73,9 +84,7 @@ end
 local function choose(option)
     local path = menu_path:get()
     if option.value == "back" then
-        local up = { table.unpack(path) }
-        up[#up] = nil
-        return menu_path:set(up)
+        return back()
     end
     local id = tonumber(option.value)
     local entry = util.find(entries:get(), function(candidate) return candidate.id == id end)
@@ -116,13 +125,13 @@ local function button(item)
         hover = button_hover,
         cursor = "pointer",
         accessible_name = item.tooltip or item.name,
-        on_click = function(_, which)
+        on_click = function(box, which)
             if which == "right" then
-                return open_menu(item)
+                return open_menu(item, box)
             elseif which == "middle" then
                 mantle.tray:secondary_activate(item.id, 0, 0)
             elseif item.item_is_menu then
-                return open_menu(item)
+                return open_menu(item, box)
             else
                 mantle.tray:activate(item.id, 0, 0)
             end
@@ -155,19 +164,20 @@ local strip = rect {
 return {
     strip = strip,
     menu_open = menu_open,
-    close_menu = close_menu,
+    back = back,
     menu = dropdown.menu {
         id = "pond_tray_menu",
         options = options,
         current_value = "",
         open = menu_open,
         width = S.tray_menu_width,
-        align_h = "center",
         align_v = "start",
-        margin = { top = S.tray_top + S.tray_button + 2 * S.tray_padding + 6 },
+        margin = menu_x:map(function(x)
+            return { left = x - S.tray_menu_width / 2, top = S.tray_top + S.tray_button + 2 * S.tray_padding + 6 }
+        end),
         z = 10,
         accessible_name = "Tray menu",
         on_select = choose,
-        on_dismiss = close_menu,
+        on_dismiss = back,
     },
 }

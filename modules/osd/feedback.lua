@@ -1,12 +1,14 @@
 -- Pond's feedback cards (BrightnessFeedback.qml, KeyboardFeedback.qml, BottomControls' collapsed volume,
--- battery/Notification.qml). An expanded sidebar shows brightness and layout inline (`brightness_inline`,
--- `keyboard_inline`; volume is `bottom_controls`' own slider); collapsed or fullscreen, they float on
--- `surface`, which also carries the charger card. Pulses and their sources are `lib/osd_state.lua`.
+-- battery/Notification.qml's low-battery alert). An expanded sidebar shows brightness and layout inline
+-- (`brightness_inline`, `keyboard_inline`; volume is `bottom_controls`' own slider); collapsed or
+-- fullscreen, they float on `surface`, which also carries the port's own charger card (Pond has none).
+-- Pulses and their sources are `lib/osd_state.lua`; the alert's tier is `modules/global/power_events.lua`.
 local theme = require("config.theme")
 local icons = require("config.icons")
 local util = require("lib.util")
 local ui_state = require("lib.ui_state")
 local osd_state = require("lib.osd_state")
+local power_events = require("modules.global.power_events")
 local audio_lib = require("lib.audio")
 local card = require("components.card")
 local slider = require("components.slider")
@@ -223,9 +225,7 @@ end
 local charger = osd_state.charger
 local charger_card = rect {
     visible = osd_state.charger_active,
-    animate = {
-        margin = { duration = SIDEBAR.workspace_switch_duration, easing = "out_cubic" },
-    },
+    align_h = util.choose(fullscreen, "center", "start"),
     -- Flatter over a fullscreen window (`battery/Notification.qml:37,47`).
     height = util.choose(fullscreen, 32, FB.charger_height),
     radius = util.choose(fullscreen, 4, FB.charger_radius),
@@ -233,16 +233,6 @@ local charger_card = rect {
     shadows = theme.control_shadows,
     background = charger:map(function(entry)
         return entry.charging and FB.charging_surface or FB.unplugged_surface
-    end),
-    -- Beside the clock card; centred at the bottom over a fullscreen window.
-    align_h = util.choose(fullscreen, "center", "start"),
-    align_v = util.choose(fullscreen, "end", "start"),
-    margin = computed({ fullscreen, expanded }, function(is_fullscreen, is_expanded)
-        if is_fullscreen then
-            return { bottom = FB.float_bottom }
-        end
-        local width = is_expanded and SIDEBAR.expanded_width or SIDEBAR.collapsed_width
-        return { left = SIDEBAR.outer_margin + width + FB.charger_offset, top = FB.charger_offset }
     end),
     children = {
         text {
@@ -260,6 +250,92 @@ local charger_card = rect {
     },
 }
 
+-- `battery/Notification.qml`: shown collapsed or fullscreen, tinted by the current level's tier.
+local battery_level = mantle.battery:map(function(battery)
+    return math.floor(math.max(0, math.min(100, battery.percent or 0)) + 0.5)
+end, 0)
+local low_tier = battery_level:map(power_events.tier)
+local low_text = low_tier:map(function(tier)
+    return FB.low_text[tier]
+end)
+local dismiss_hover = hover("pond_battery_alert_dismiss")
+local alert_shown = both(power_events.alert:map(function(tier)
+    return tier > 0
+end), floating)
+local alert_card = row {
+    visible = alert_shown,
+    hittable = true,
+    align_h = util.choose(fullscreen, "center", "start"),
+    min_width = util.choose(fullscreen, 0, FB.alert_width),
+    height = util.choose(fullscreen, 32, FB.charger_height),
+    radius = util.choose(fullscreen, 4, FB.charger_radius),
+    padding = fullscreen:map(function(is_fullscreen)
+        return { left = FB.charger_padding, right = is_fullscreen and 4 or 5 }
+    end),
+    spacing = 6,
+    shadows = theme.control_shadows,
+    background = low_tier:map(function(tier)
+        return FB.low_surface[tier]
+    end),
+    children = {
+        text {
+            content = battery_level:map(function(level)
+                return string.format("Battery at %d%%", level)
+            end),
+            font = theme.font.body,
+            font_size = theme.font.md,
+            font_weight = 500,
+            foreground = low_text,
+            align_v = "center",
+        },
+        rect { width = "fill" },
+        rect {
+            width = FB.dismiss_size,
+            height = FB.dismiss_size,
+            align_v = "center",
+            radius = util.choose(fullscreen, 2, 4),
+            background = computed({ low_text, dismiss_hover }, function(color, hovered)
+                return theme.with_opacity(color, hovered and 0.1 or 0)
+            end),
+            hover = dismiss_hover,
+            on_click = function()
+                power_events.alert:set(0)
+            end,
+            accessible_name = "Dismiss",
+            children = {
+                rect {
+                    width = "fill",
+                    height = "fill",
+                    background = low_text,
+                    mask = { source = icons.asset.battery_dismiss },
+                    opacity = computed({ dismiss_hover, fullscreen }, function(hovered, is_fullscreen)
+                        return (hovered or is_fullscreen) and 1 or 0.3
+                    end),
+                },
+            },
+        },
+    },
+}
+
+-- Beside the clock card; centred at the bottom over a fullscreen window.
+-- ponytail: Pond drops the alert below a showing toast (`above`); here the charger card is above it.
+local battery_cards = column {
+    align_h = util.choose(fullscreen, "center", "start"),
+    align_v = util.choose(fullscreen, "end", "start"),
+    spacing = SIDEBAR.card_gap,
+    animate = {
+        margin = { duration = SIDEBAR.workspace_switch_duration, easing = "out_cubic" },
+    },
+    margin = computed({ fullscreen, expanded }, function(is_fullscreen, is_expanded)
+        if is_fullscreen then
+            return { bottom = FB.float_bottom }
+        end
+        local width = is_expanded and SIDEBAR.expanded_width or SIDEBAR.collapsed_width
+        return { left = SIDEBAR.outer_margin + width + FB.charger_offset, top = FB.charger_offset }
+    end),
+    children = { charger_card, alert_card },
+}
+
 local brightness_float = both(osd_state.brightness_active, floating)
 local layout_float = both(osd_state.layout_active, floating)
 local volume_float = computed({ osd_state.volume_active, floating, ui_state.drawer_showing("audio") },
@@ -271,14 +347,15 @@ local beside = computed({ expanded, fullscreen }, function(is_expanded, is_fulls
     return not is_expanded and not is_fullscreen
 end)
 
-local any = computed({ brightness_float, layout_float, volume_float, osd_state.charger_active }, function(...)
-    for index = 1, select("#", ...) do
-        if select(index, ...) then
-            return true
+local any = computed({ brightness_float, layout_float, volume_float, osd_state.charger_active, alert_shown },
+    function(...)
+        for index = 1, select("#", ...) do
+            if select(index, ...) then
+                return true
+            end
         end
-    end
-    return false
-end)
+        return false
+    end)
 
 local M = {}
 
@@ -342,7 +419,7 @@ M.surface = panel {
                     },
                 },
             },
-            charger_card,
+            battery_cards,
         },
     },
 }

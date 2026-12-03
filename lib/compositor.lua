@@ -13,6 +13,10 @@ local COMMANDS = {
     },
 }
 
+local util = require("lib.util")
+local ui_state = require("lib.ui_state")
+local minimap = require("lib.minimap")
+
 local compositor = {}
 
 ---@return string?
@@ -43,5 +47,41 @@ function compositor.detach(verb)
     process.detach(command.cmd, command.args)
     return true
 end
+
+-- The focused workspace's id, and whether a window sits there. Hyprland can focus a workspace it has
+-- not listed yet: unlisted is empty.
+---@param workspaces WorkspacesState?
+---@return string?, boolean
+local function focused_workspace(workspaces)
+    for _, out in ipairs(workspaces and workspaces.outputs or {}) do
+        if out.focused_workspace then
+            local entry = util.find(out.workspaces or {}, function(candidate)
+                return candidate.id == out.focused_workspace
+            end)
+            return out.focused_workspace, entry ~= nil and entry.populated
+        end
+    end
+    return nil, false
+end
+
+-- Pond's `NiriMsg.qml:254-258,297-301`: focusing an empty workspace opens the launcher; a window
+-- landing there, or the overview opening, closes the launcher it opened.
+local opened_launcher = false
+ui_state.on_modal_close("launcher", function()
+    opened_launcher = false
+end)
+mantle.workspaces:on_change(function(workspaces, previous)
+    local id, populated = focused_workspace(workspaces)
+    if opened_launcher and (workspaces.overview_open or populated) then
+        return ui_state.active_modal:set("")
+    end
+    local before = focused_workspace(previous)
+    if id == nil or before == nil or id == before or populated or workspaces.overview_open
+        or minimap.is_dragging:get() or ui_state.active_modal:get() ~= "" then
+        return
+    end
+    ui_state.active_modal:set("launcher")
+    opened_launcher = true
+end)
 
 return compositor

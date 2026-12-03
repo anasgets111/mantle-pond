@@ -129,9 +129,7 @@ local function card(opts)
             content = message,
             width = "fill",
             wrap = "word",
-            max_lines = notif_state.expanded_messages:map(function(expanded)
-                return expanded[tostring(n.id)] and 12 or 3
-            end),
+            max_lines = 3,
             elide = "end",
             font = theme.font.body,
             font_size = theme.font.md,

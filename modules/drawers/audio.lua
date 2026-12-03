@@ -60,6 +60,28 @@ local function active_device(audio, devices_key)
     return audio_lib.active_device(audio and audio[devices_key])
 end
 
+-- Dragging the volume unmutes (`audio/State.qml:78,85`).
+local function set_device_volume(devices_key, vol)
+    local dev = active_device(mantle.audio:get(), devices_key)
+    if dev then
+        if dev.muted then
+            mantle.audio:set_muted(dev.id, false)
+        end
+        mantle.audio:set_volume(dev.id, vol)
+    end
+end
+
+-- Pond hides a device whose ports are all "not available" (`audio/State.qml:20,141`): here the
+-- card's ports of its direction under the active profile; a card-less device always shows.
+local function unplugged(audio, dev, direction)
+    local card = dev.card and util.find(audio.cards or {}, function(c) return c.device == dev.card end)
+    local ports = card and util.filter(card.ports, function(port)
+        return port.direction == direction.port
+            and util.find(port.profiles, function(index) return index == card.active end) ~= nil
+    end) or {}
+    return #ports > 0 and util.find(ports, function(port) return port.available end) == nil
+end
+
 local function text_alpha(alpha)
     return theme.current:map(function(palette)
         return theme.with_opacity(palette.text, alpha)
@@ -87,10 +109,7 @@ local function master_slider(name, devices_key, muted)
             return dev and dev.volume and math.min(100, dev.volume) or nil
         end,
         on_commit = function(vol)
-            local dev = active_device(mantle.audio:get(), devices_key)
-            if dev then
-                mantle.audio:set_volume(dev.id, vol)
-            end
+            set_device_volume(devices_key, vol)
         end,
         max = 100,
         steps = 100,
@@ -138,7 +157,9 @@ local function build_devices_page()
         end
         local direction = tab == "input" and audio_lib.DIRECTIONS[2] or audio_lib.DIRECTIONS[1]
         local out = {}
-        for _, dev in ipairs(audio[direction.devices] or {}) do
+        for _, dev in ipairs(util.filter(audio[direction.devices] or {}, function(candidate)
+            return not unplugged(audio, candidate, direction)
+        end)) do
             out[#out + 1] = {
                 kind = "device",
                 key = tab .. ":dev:" .. tostring(dev.id),
@@ -264,11 +285,7 @@ local function build_devices_page()
                             return dev and dev.volume and math.min(100, dev.volume) or nil
                         end,
                         on_commit = function(vol)
-                            local devices_key = devices_tab:get() == "input" and "sources" or "sinks"
-                            local dev = active_device(mantle.audio:get(), devices_key)
-                            if dev then
-                                mantle.audio:set_volume(dev.id, vol)
-                            end
+                            set_device_volume(devices_tab:get() == "input" and "sources" or "sinks", vol)
                         end,
                         max = 100,
                         steps = 100,

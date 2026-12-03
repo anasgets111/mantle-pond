@@ -9,6 +9,7 @@ local sky_state = require("lib.sky_state")
 local ui_state = require("lib.ui_state")
 local switcher = require("components.switcher")
 local setting_row = require("components.setting_row")
+local slider = require("components.slider")
 
 local S = theme.settings
 local MOTION = { duration = theme.modal.category_hover_duration, easing = "in_out_cubic" }
@@ -118,6 +119,85 @@ end
 
 local is_image = wallpaper.mode:map(function(mode) return mode == "image" end)
 
+-- Screen brightness (`appearance/Accordion.qml`): the backlight's percent, or "Unavailable" and inert
+-- without one. ponytail: built-in backlight only; external monitors over DDC/CI need an engine capability.
+local backlight = mantle.brightness
+local has_backlight = backlight:map(function(state) return state ~= nil end, false)
+local brightness_open = state("pond_brightness_open", false)
+ui_state.settings_pages:on_change(function() brightness_open:set(false) end)
+local brightness_shown = computed({ has_backlight, brightness_open }, function(on, open) return on and open end, false)
+local brightness_hover = hover("pond_setting_brightness")
+local ACCORDION = { duration = 240, easing = "in_out_cubic" }
+
+local brightness_row = column {
+    width = "fill",
+    height = util.choose(brightness_shown, S.accordion_open, S.row_height),
+    radius = util.choose(brightness_shown, 16, theme.panel.row_radius),
+    clip = "rounded",
+    background = computed({ theme.current, brightness_hover }, function(palette, over)
+        return over and palette.controlHover or palette.accordionRow
+    end),
+    animate = { height = ACCORDION, background = { duration = 160, easing = "out_cubic" } },
+    children = {
+        row {
+            width = "fill",
+            height = S.row_height,
+            padding = { left = theme.dialog.inset, right = theme.dialog.inset },
+            spacing = theme.dialog.gap,
+            hover = brightness_hover,
+            hittable = has_backlight,
+            cursor = "pointer",
+            accessible_name = "Screen brightness",
+            on_click = function() brightness_open:set(not brightness_open:get()) end,
+            children = {
+                text {
+                    content = "Screen brightness",
+                    align_v = "center",
+                    font_size = theme.font.label,
+                    foreground = theme.color("text"),
+                    opacity = 0.7,
+                },
+                rect { width = "fill" },
+                text {
+                    content = backlight:map(function(state)
+                        return state and (state.percent .. "%") or "Unavailable"
+                    end, "Unavailable"),
+                    align_v = "center",
+                    font_size = theme.font.label,
+                    foreground = theme.color("text"),
+                    opacity = 0.7,
+                },
+                image {
+                    source = icons.asset.appearance_chevron,
+                    width = S.chevron,
+                    height = S.chevron,
+                    fit = "contain",
+                    align_v = "center",
+                    visible = has_backlight,
+                    rotate = util.choose(brightness_shown, 180, 0),
+                    animate = { rotate = { duration = 220, easing = "in_out_cubic" } },
+                },
+            },
+        },
+        rect {
+            width = "fill",
+            padding = { left = theme.dialog.inset, right = theme.dialog.inset, top = 5 },
+            children = {
+                slider {
+                    name = "pond_settings_brightness",
+                    signal = backlight,
+                    read = function(state) return state and state.percent end,
+                    -- Raw 0 turns many panels off.
+                    on_commit = function(percent) backlight:set(math.max(1, percent)) end,
+                    max = 100,
+                    show_inline_value = false,
+                    accessible_name = "Screen brightness",
+                },
+            },
+        },
+    },
+}
+
 local fields = column {
     width = "fill",
     padding = { left = S.inset, right = S.inset, bottom = S.inset },
@@ -148,6 +228,7 @@ local fields = column {
                 on_select = wallpaper.set_effect,
             },
         },
+        brightness_row,
     },
 }
 

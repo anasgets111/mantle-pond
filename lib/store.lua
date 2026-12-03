@@ -10,6 +10,8 @@ return persistent_table {
         -- Active Pond theme id: "daylight", "hazel", "wisteria", "north", or "unthemed".
         theme = "daylight",
         sidebar_expanded = true,
+        -- Connector -> whether it shows a sidebar; unlisted ones follow `lib/displays.lua`'s primary rule.
+        sidebar_outputs = {},
         -- "daylight" renders `shaders/daylight_sky.frag`; "image" renders per-output `wallpapers`.
         wallpaper_mode = "daylight",
         wallpapers = {},
@@ -43,5 +45,7 @@ return persistent_table {
         idle = {},
         -- cliphist id -> first-seen Unix time; `_` marks the first listing (entries before it are "Earlier").
         clipboard_seen = {},
+        -- Pond's `manual-shown` mark: the first start opens the manual (`settings/manual.lua`).
+        manual_shown = false,
     },
 }

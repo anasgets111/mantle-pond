@@ -48,24 +48,28 @@ end, false)
 
 -- `configure` touches only the keys it names; `bottom_controls` owns `net_interval`.
 shown:on_change(function(on)
-    mantle.sysinfo:configure({ ram_interval = on and 5 or 0, disk_interval = on and 30 or 0 })
+    -- `information/State.qml` refreshes usage every 3 s.
+    mantle.sysinfo:configure({ ram_interval = on and 3 or 0, disk_interval = on and 3 or 0 })
     if on and next(specs:get()) == nil then
         read_specs()
     end
 end)
 
 local function gib(bytes)
-    return string.format("%.1f GB", bytes / 1024 ^ 3)
+    return string.format("%.1f GiB", bytes / 1024 ^ 3)
 end
 
+-- `State.qml` `value`: "…" until read, then "Unavailable" for what is missing.
+-- ponytail: used memory from `ram_percent`, so it moves in 1% steps; Pond reads bytes.
 local values = computed({ specs, mantle.sysinfo }, function(found, sysinfo)
     local out = {}
     for key, value in pairs(found) do
-        out[key] = value
+        out[key] = value ~= "" and value or "Unavailable"
     end
     local mem = tonumber(found.mem)
-    out.memory = mem and gib(mem * (sysinfo and sysinfo.ram_percent or 0) / 100) .. " / " .. gib(mem) or ""
-    out.disk = ""
+    out.memory = sysinfo and next(found) and
+        (mem and gib(mem * sysinfo.ram_percent / 100) .. " / " .. gib(mem) or "Unavailable")
+    out.disk = sysinfo and #sysinfo.disks > 0 and "Unavailable" or nil
     for _, device in ipairs(sysinfo and sysinfo.disks or {}) do
         for _, part in ipairs(device.partitions) do
             if part.mount_point == "/" then
@@ -123,7 +127,7 @@ for index, spec in ipairs(ROWS) do
                 opacity = 0.6,
             },
             text {
-                content = values:map(function(found) return found[spec.key] or "" end),
+                content = values:map(function(found) return found[spec.key] or "…" end),
                 width = "fill",
                 align_v = "center",
                 elide = "end",
@@ -138,15 +142,23 @@ for index, spec in ipairs(ROWS) do
     end
 end
 
--- ponytail: Pond's Manual page is not ported, so its row only shows. Upgrade: port
--- `manual/Panel.qml` and push it on click. Spacing from `Panel.qml`: the row at 458, the logo at 551.
+-- Spacing from `Panel.qml`: the row at 458, the logo at 551.
+local manual_hover = hover("pond_info_manual")
 local manual = rect {
     width = "fill",
     height = 64,
     margin = { top = 17 },
     radius = theme.panel.row_radius,
+    background = computed({ manual_hover, theme.color("rowHover") }, function(on, colour)
+        return on and colour or theme.with_opacity(colour, 0)
+    end),
+    animate = { background = { duration = theme.modal.hover_duration, easing = "out_cubic" } },
     border_width = 1,
     border_color = theme.color("outline"),
+    hover = manual_hover,
+    cursor = "pointer",
+    accessible_name = "Manual",
+    on_click = function() ui_state.push_settings_page("manual") end,
     children = {
         image { source = icons.asset.info_book, width = 24, height = 24, margin = { left = 20 }, align_v = "center" },
         text {
@@ -160,19 +172,51 @@ local manual = rect {
     },
 }
 
+-- `Footer.qml`'s contact dots over the icon cluster, at its offsets: a click closes Settings and opens the link.
+-- ponytail: the hover only fills the dot; Pond's plus grid that spells the handle is not ported.
+local CONTACTS = {
+    { label = "X / Twitter", x = 3.8, y = 4,  size = 25, url = "https://x.com/bflycomputer" },
+    { label = "Instagram",   x = 30,  y = 15, size = 17, url = "https://www.instagram.com/bflycomputer/" },
+    { label = "Website",     x = 49,  y = 5,  size = 28, url = "https://butterfly.so" },
+    { label = "Email",       x = 38,  y = 34, size = 24, url = "mailto:hello@butterfly.so" },
+}
+local contacts = {}
+for index, contact in ipairs(CONTACTS) do
+    local over = hover("pond_info_contact_" .. index)
+    contacts[index] = rect {
+        width = contact.size,
+        height = contact.size,
+        margin = { left = contact.x, top = contact.y },
+        radius = contact.size / 2,
+        background = theme.info_contact,
+        opacity = util.choose(over, 1, 0),
+        animate = { opacity = { duration = 130, easing = "out_cubic" } },
+        hover = over,
+        cursor = "pointer",
+        accessible_name = contact.label,
+        on_click = function(_, button)
+            if button ~= "left" then
+                return
+            end
+            ui_state.active_modal:set("")
+            process.detach("xdg-open", { contact.url })
+        end,
+    }
+end
+
 local footer = row {
     width = "fill",
     margin = { top = 29 },
     children = {
         image { source = icons.asset.info_pond, width = S.info_logo, height = S.info_logo, fit = "contain" },
-        image {
-            source = icons.asset.info_icons,
+        rect {
             -- `Footer.qml`: the icons start at x 155; the Arch logo ends at the right inset.
             margin = { left = 155 - S.inset - S.info_logo },
             width = S.info_icons_width,
             height = S.info_logo,
-            fit = "contain",
-            align_v = "center",
+            children = util.concat({
+                image { source = icons.asset.info_icons, width = "fill", height = "fill", fit = "contain" },
+            }, contacts),
         },
         rect { width = "fill" },
         image {

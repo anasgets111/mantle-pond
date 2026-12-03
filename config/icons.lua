@@ -130,6 +130,18 @@ icons.asset = {
     info_icons = svg("information/icons.svg"),
     info_pond = svg("information/pond.svg"),
 
+    -- Manual (`settings/manual/`): the page is one pre-rendered SVG; `-active` marks are recoloured
+    -- for a hovered footer button (Pond's `MultiEffect` colorization).
+    manual = svg("manual/manual.svg"),
+    manual_note = svg("manual/super-note-hover.svg"),
+    manual_tip = svg("manual/super-tip.svg"),
+    manual_discord = svg("manual/discord.svg"),
+    manual_discord_active = svg("manual/discord-active.svg"),
+    manual_x = svg("manual/x.svg"),
+    manual_x_active = svg("manual/x-active.svg"),
+    manual_mail = svg("manual/mail.svg"),
+    manual_mail_active = svg("manual/mail-active.svg"),
+
     -- Lock screen
     lock_enter = svg("lock/enter-glyph.svg"),
     lock_power = svg("lock/power.svg"),

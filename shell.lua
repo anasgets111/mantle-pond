@@ -31,7 +31,9 @@ local idle_fade = require("modules.global.idle")
 -- Not a surface: battery side effects.
 require("modules.global.power_events")
 
-return {
+-- `sidebar`, `notification_center` and `notification_toasts` are lists, one panel per output.
+local surfaces = {}
+for _, entry in ipairs({
     wallpaper.desktop,
     wallpaper.overview,
     sidebar,
@@ -50,4 +52,11 @@ return {
     lock_screen.reveal,
     idle_fade,
     modal_host,
-}
+}) do
+    if entry[1] then
+        table.move(entry, 1, #entry, #surfaces + 1, surfaces)
+    else
+        surfaces[#surfaces + 1] = entry
+    end
+end
+return surfaces

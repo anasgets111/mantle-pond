@@ -22,14 +22,13 @@ local idle = {}
 -- One registration; this threshold handles both display wake and counting.
 idle.TICK = 1
 
--- Default stage order. `options` is in seconds.
+-- Default stage order.
 local STAGES = {
     {
         key = "dpms",
         title = "Turn off displays",
         detail = "Until input comes back",
         icon = icons.display,
-        options = { 30, 60, 120, 300, 600, 900 },
         -- The stage after this one waits for it.
         done = function()
             return idle.blanked:get()
@@ -40,7 +39,6 @@ local STAGES = {
         title = "Lock screen",
         detail = "Needs your password to come back",
         icon = icons.lock,
-        options = { 30, 60, 120, 300, 600, 900, 1800 },
         -- Unlocking makes it false and disarms every following stage.
         done = function()
             local lock = mantle.lock:get()
@@ -52,7 +50,6 @@ local STAGES = {
         title = "Suspend",
         detail = "Sleeps the machine",
         icon = icons.sleep,
-        options = { 300, 600, 900, 1800, 3600, 7200 },
         -- Terminal: nothing waits behind it, and a suspended machine is not idle. A stage without
         -- `done` never satisfies a successor.
     },
@@ -132,23 +129,19 @@ function idle.write(patch)
     store:set("idle", current)
 end
 
---- Timeout words: `"Off"`, `"45s"`, `"5m"`, `"1m 30s"`, `"2h"`.
+-- Pond's timeout steps in seconds (`system/Idle.qml` `choices`); `0` is Never.
+idle.CHOICES = { 0, 60, 120, 180, 300, 600, 900, 1200, 1500, 1800, 2700, 3600, 7200, 10800, 14400, 18000 }
+
+--- Timeout words (`Idle.qml` `label`): `"Never"`, `"1 min"`, `"45 mins"`, `"2 hours"`.
 --- @param sec integer?
 --- @return string
 function idle.format(sec)
     if sec == nil or sec <= 0 then
-        return "Off"
+        return "Never"
     end
-    if sec < 60 then
-        return string.format("%ds", sec)
-    end
-    if sec % 3600 == 0 then
-        return string.format("%dh", sec // 3600)
-    end
-    if sec % 60 == 0 then
-        return string.format("%dm", sec // 60)
-    end
-    return string.format("%dm %ds", sec // 60, sec % 60)
+    local hours = sec >= 3600
+    local count = math.floor(sec / (hours and 3600 or 60) + 0.5)
+    return count .. (hours and " hour" or " min") .. (count == 1 and "" or "s")
 end
 
 --- Clock duration for the two counters: `"0:42"`, `"14:03"`.

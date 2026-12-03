@@ -12,6 +12,7 @@ local S = theme.settings
 ---@field trailing? Node A control in place of the value.
 ---@field trailing_inset? number Right padding past `trailing`. Default `S.trailing_inset` (a switcher's 7).
 ---@field on_click? fun() Makes the row a navigation row with a chevron.
+---@field menu? boolean `on_click` opens a menu beside the row: no chevron.
 ---@field visible? boolean|Bound
 
 ---@param opts PondSettingRowOpts
@@ -42,7 +43,7 @@ return function(opts)
     if opts.trailing then
         children[#children + 1] = opts.trailing
     end
-    if opts.on_click then
+    if opts.on_click and not opts.menu then
         children[#children + 1] = image {
             source = icons.asset.appearance_chevron,
             width = S.chevron,

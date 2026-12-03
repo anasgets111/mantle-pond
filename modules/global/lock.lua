@@ -408,8 +408,11 @@ local function content(output)
                 width = L.wifi_size,
                 height = L.wifi_size,
                 margin = L.edge,
+                -- Wi-Fi only, never Ethernet (`NetworkStatus.h:38-44`).
                 visible = mantle.network:map(function(network)
-                    return network.connected == true
+                    return network.wifi_enabled and util.find(network.wifi_devices or {}, function(device)
+                        return device.connected
+                    end) ~= nil
                 end, false),
             },
             battery_meter(),

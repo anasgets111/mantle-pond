@@ -12,7 +12,10 @@ local modal = require("components.modal")
 local appearance = require("modules.global.settings.appearance")
 local system = require("modules.global.settings.system")
 local information = require("modules.global.settings.information")
+local manual = require("modules.global.settings.manual")
 local tray = require("modules.global.settings.tray")
+local update_badge = require("modules.global.settings.update_badge")
+local updates = require("lib.updates")
 
 local S = theme.settings
 local SESSION = theme.session
@@ -22,7 +25,11 @@ local PAGES = {
     system = system,
     wallpaper = appearance.wallpaper,
     keybinds = system.keybinds,
+    lock = system.lock,
+    time = system.time,
+    timezone = system.timezone,
     information = information,
+    manual = manual,
 }
 
 local CATEGORIES = {
@@ -54,10 +61,23 @@ end
 
 -- Mouse-only like Pond (and `lock.lua`'s power buttons): no `accessible_name`, so Tab never reaches them.
 local SESSION_BUTTONS = {
-    { label = "Lock screen", icon = icons.asset.lock,             action = "lock" },
-    { label = "Sleep",       icon = icons.asset.settings_sleep,   action = "suspend" },
-    { label = "Restart",     icon = icons.asset.settings_restart, action = "reboot" },
-    { label = "Power off",   icon = icons.asset.settings_power,   action = "poweroff", dot = true },
+    { label = "Lock screen", icon = icons.asset.lock,           action = "lock" },
+    { label = "Sleep",       icon = icons.asset.settings_sleep, action = "suspend" },
+    {
+        label = "Restart",
+        icon = icons.asset.settings_restart,
+        action = "reboot",
+        updating = "Restart after update",
+        pending = "Restarting after update",
+    },
+    {
+        label = "Power off",
+        icon = icons.asset.settings_power,
+        action = "poweroff",
+        dot = true,
+        updating = "Shutdown after update",
+        pending = "Shutting down after update",
+    },
 }
 
 -- Shuffled reveal ranks over Pond's eight slots (four cards, then the session column); a card shows
@@ -200,12 +220,28 @@ showing:on_change(function(on)
     end
 end)
 
--- `SessionButton.qml`: the card takes the action's colour at once, its label 60 ms later.
+local function request(action)
+    ui_state.active_modal:set("")
+    session_pending = timer(MS, function()
+        session_pending = nil
+        RUN[action]()
+    end)
+end
+
+local badge, badge_restart = update_badge(function() request("reboot") end)
+local updating = updates.phase:map(function(phase) return phase == "running" end)
+
+-- `SessionButton.qml`: the card takes the action's colour at once, its label 60 ms later. The badge's
+-- restart lights Restart too. While an update runs, Restart and Power off queue until it ends.
 local function session(entry, slot)
     local colours = SESSION[entry.action]
     local hovered = hover("pond_session_" .. entry.action)
+    local lit = entry.action == "reboot" and computed({ hovered, badge_restart }, function(a, b)
+        return a or b
+    end, false) or hovered
+    local after = entry.updating and updating or nil
     local shown = revealed(slot)
-    local label_shown = computed({ hovered, delay(hovered, SESSION.label_delay), shown }, function(a, b, c)
+    local label_shown = computed({ lit, delay(lit, SESSION.label_delay), shown }, function(a, b, c)
         return a and b and c
     end, false)
     local tween = { duration = theme.modal.hover_duration, easing = "in_out_cubic" }
@@ -223,7 +259,7 @@ local function session(entry, slot)
                 height = "fill",
                 radius = SESSION.radius,
                 clip = "rounded",
-                background = computed({ hovered, theme.color("menuCard") }, function(on, rest)
+                background = computed({ lit, theme.color("menuCard") }, function(on, rest)
                     return on and colours.hover or rest
                 end),
                 border_width = theme.translucent:map(function(on) return on and 1 or 0 end),
@@ -236,11 +272,10 @@ local function session(entry, slot)
                     if button ~= "left" then
                         return
                     end
-                    ui_state.active_modal:set("")
-                    session_pending = timer(MS, function()
-                        session_pending = nil
-                        RUN[entry.action]()
-                    end)
+                    if after and after:get() then
+                        return updates.after(entry.action)
+                    end
+                    request(entry.action)
                 end,
                 children = {
                     rect {
@@ -249,7 +284,7 @@ local function session(entry, slot)
                         radius = SESSION.control / 2,
                         align_h = "center",
                         align_v = "center",
-                        background = computed({ hovered, theme.color("sessionControlFill") }, function(on, rest)
+                        background = computed({ lit, theme.color("sessionControlFill") }, function(on, rest)
                             return on and colours.control or rest
                         end),
                         animate = { background = tween },
@@ -274,7 +309,9 @@ local function session(entry, slot)
             },
             -- Paint-only offset: the label hangs past the hub without widening it.
             text {
-                content = entry.label,
+                content = after and computed({ after, updates.after_action }, function(on, queued)
+                    return not on and entry.label or queued == entry.action and entry.pending or entry.updating
+                end) or entry.label,
                 height = SESSION.label_height,
                 align_v = "center",
                 translate = { x = SESSION.size + SESSION.label_gap },
@@ -303,7 +340,7 @@ end
 local page_nodes = {}
 local page_scrolls = {}
 for name, page in pairs(PAGES) do
-    page_nodes[name] = modal.card {
+    local card = modal.card {
         id = "pond_settings_" .. name,
         title = page.title,
         width = page.width,
@@ -314,7 +351,10 @@ for name, page in pairs(PAGES) do
         body_top = page.body_top,
         body = page.body,
         overlay = page.overlay,
+        show_outline = page.show_outline,
     }
+    -- `aside` paints beside the card (translate only), so it never moves the centred card.
+    page_nodes[name] = page.aside and rect { children = { card, page.aside } } or card
     page_scrolls[#page_scrolls + 1] = page.scroll
 end
 
@@ -363,7 +403,7 @@ local tray_layer = rect {
     opacity = util.choose(cards_open, 1, 0),
     animate = { opacity = fade(0) },
     hittable = cards_open,
-    children = { tray.strip, tray.menu },
+    children = { tray.strip, tray.menu, badge },
 }
 
 local page_layer = rect {
@@ -401,10 +441,10 @@ local settings = {
         end),
     },
 }
--- A click in the tray menu leaves no field to take Escape: close the menu before stepping back.
+-- A click in the tray menu leaves no field to take Escape: the menu steps back before the page does.
 settings.on_escape = function()
     if tray.menu_open:get() then
-        return tray.close_menu()
+        return tray.back()
     end
     back()
 end

@@ -3,6 +3,7 @@
 local theme = require("config.theme")
 local icons = require("config.icons")
 local util = require("lib.util")
+local displays = require("lib.displays")
 local ui_state = require("lib.ui_state")
 local notifications = require("lib.notifications")
 local notif_state = require("lib.notification_state")
@@ -71,6 +72,13 @@ local history_model = computed({ mantle.notifications, mantle.applications, noti
         end
         return { count = count, rows = rows, dnd = inbox and inbox.dnd == true or false }
     end, { count = 0, rows = {}, dnd = false })
+
+-- The centre closes once its history empties, Clear all included (`State.qml:62-65`).
+history_model:map(function(m) return m.count end):on_change(function(count)
+    if count == 0 and open:get() then
+        ui_state.close_popup()
+    end
+end)
 
 local clear_hover = hover("pond_nc_clear_all")
 local dnd_hover = hover("pond_nc_dnd")
@@ -261,11 +269,7 @@ local center_card = rect {
                                     expanded = entry.expanded,
                                     show_divider = entry.show_divider,
                                     on_click = function()
-                                        if n.has_default_action then
-                                            mantle.notifications:invoke_action(n.id, "default")
-                                        else
-                                            notif_state.toggle_message(n.id)
-                                        end
+                                        notif_state.activate(n)
                                     end,
                                     close_hover = computed({ close_target, float_hover }, function(id, on)
                                         return on and id == entry.key
@@ -341,32 +345,35 @@ local float_close = notification_card.close_button {
     end,
 }
 
-return panel {
-    id = "pond_notification_center",
-    namespace = "mantle-pond-notification-center",
-    layer = "overlay",
-    output = "active",
-    anchor = { top = true, bottom = true, left = true, right = true },
-    exclusive_zone = false,
-    -- Back over the sidebar's `window_gap`, so cards keep Pond's x.
-    margin = { left = -theme.sidebar.window_gap },
-    width = "fill",
-    height = "fill",
-    visible = shown,
-    keyboard_interactivity = "on_demand",
-    on_escape = ui_state.close_popup,
-    child = rect {
+-- On the focused output's sidebar (`shell.qml:102`), one panel per output (`lib/displays.lua`).
+return displays.each_output(function(name)
+    return panel {
+        id = name and "pond_notification_center" .. "_" .. name or "pond_notification_center",
+        namespace = "mantle-pond-notification-center",
+        layer = "overlay",
+        output = name or "active",
+        anchor = { top = true, bottom = true, left = true, right = true },
+        exclusive_zone = false,
+        -- Back over the sidebar's `window_gap`, so cards keep Pond's x.
+        margin = { left = -theme.sidebar.window_gap },
         width = "fill",
         height = "fill",
-        geometry = screen_geo,
-        children = {
-            scrim {
-                showing = open,
-                transparent = true,
-                on_dismiss = ui_state.close_popup,
+        visible = displays.on_target(name, shown),
+        keyboard_interactivity = "on_demand",
+        on_escape = ui_state.close_popup,
+        child = rect {
+            width = "fill",
+            height = "fill",
+            geometry = screen_geo,
+            children = {
+                scrim {
+                    showing = open,
+                    transparent = true,
+                    on_dismiss = ui_state.close_popup,
+                },
+                center_card,
+                float_close,
             },
-            center_card,
-            float_close,
         },
-    },
-}
+    }
+end)

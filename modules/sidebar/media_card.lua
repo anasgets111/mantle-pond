@@ -3,6 +3,7 @@ local theme = require("config.theme")
 local icons = require("config.icons")
 local ui_state = require("lib.ui_state")
 local media = require("lib.media")
+local util = require("lib.util")
 local card = require("components.card")
 
 local function control_button(opts)
@@ -128,10 +129,6 @@ return function(output)
     local expanded = ui_state.sidebar_expanded
     local card_hover = hover("pond_media_" .. output)
 
-    local has_player = media.selected:map(function(player)
-        return player ~= false and player ~= nil
-    end)
-
     local is_playing = media.selected:map(function(player)
         return player and player.play_state == "playing" or false
     end)
@@ -150,10 +147,15 @@ return function(output)
         if not player then
             return ""
         end
-        if player.artist ~= "" then
-            return player.artist
+        -- "album • artist" (`media/State.qml:20-24`).
+        local parts = {}
+        for _, field in ipairs({ player.album, player.artist }) do
+            field = util.trim(field:gsub("[\r\n]+", " "))
+            if field ~= "" then
+                parts[#parts + 1] = field
+            end
         end
-        return player.album ~= "" and player.album or player.identity
+        return table.concat(parts, " • ")
     end)
 
     local art_path = media.selected:map(function(player)
@@ -364,7 +366,7 @@ return function(output)
     return card {
         id = "pond_media_" .. output,
         margin = { left = theme.sidebar.outer_margin },
-        visible = has_player,
+        visible = media.shown,
         width = expanded:map(function(exp)
             return exp and theme.sidebar.expanded_width or theme.sidebar.collapsed_width
         end),

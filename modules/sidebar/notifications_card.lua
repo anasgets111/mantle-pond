@@ -117,8 +117,8 @@ return function(output)
         align_v = "center",
         spacing = 8,
         -- The notification centre centres on this row, whatever opened it (`Sidebar.qml:23`).
-        -- ponytail: one name for every output's sidebar, so the last laid out wins; per-output
-        -- names once the `output = "active"` centre can tell which output it is on.
+        -- ponytail: one name for every output's sidebar, so the last laid out wins; off only with
+        -- sidebars of different heights. Upgrade: per-output names read by each centre panel.
         geometry = geometry("pond_notif_anchor"),
         cursor = is_empty:map(function(empty)
             return empty and "default" or "pointer"
@@ -224,17 +224,12 @@ return function(output)
             return hovered and palette.inlineHoverFill or palette.inlineFill
         end),
         accessible_name = "Notification preview",
-        on_click = function(r)
+        on_click = function()
             local item = transient_notif:get()
             if not item then
                 return
             end
-            if item.has_default_action then
-                mantle.notifications:invoke_action(item.id, "default")
-            else
-                notif_state.hide_popup(item)
-                ui_state.open_popup("notifications", r)
-            end
+            notif_state.activate(item)
         end,
         animate = {
             background = { duration = theme.sidebar.hover_duration, easing = "out_cubic" },

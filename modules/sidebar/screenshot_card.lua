@@ -4,6 +4,8 @@ local theme = require("config.theme")
 local icons = require("config.icons")
 local ui_state = require("lib.ui_state")
 local screenshot = require("lib.screenshot")
+local displays = require("lib.displays")
+local util = require("lib.util")
 
 local function action_circle(opts)
     local btn_hover = hover(opts.hover_id)
@@ -58,12 +60,15 @@ return function(output)
     local expanded = ui_state.sidebar_half -- Preview.qml `collapsed` flips at progress 0.5
     local card_hover = hover("pond_screenshot_" .. output)
 
-    local has_shot = computed({ screenshot.path, screenshot.output }, function(path, shot_out)
-        if path == nil or path == "" then
-            return false
-        end
-        return shot_out == nil or shot_out == "" or shot_out == output
-    end)
+    -- On the sidebar of the captured output, else the first one (`Displays.sidebarFor`).
+    local has_shot = computed({ screenshot.path, screenshot.output, displays.sidebars },
+        function(path, shot_out, sidebars)
+            if path == nil or path == "" then
+                return false
+            end
+            local own = util.find(sidebars, function(name) return name == shot_out end)
+            return shot_out == nil or shot_out == "" or (own or sidebars[1]) == output
+        end)
 
     local card_width = ui_state.sidebar_expanded:map(function(exp)
         return exp and theme.sidebar.expanded_width or theme.sidebar.collapsed_width

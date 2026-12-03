@@ -4,6 +4,7 @@ local theme = require("config.theme")
 local icons = require("config.icons")
 local util = require("lib.util")
 local ui_state = require("lib.ui_state")
+local disclosure = require("lib.disclosure")
 local drawer = require("components.drawer")
 local toggle = require("components.toggle")
 
@@ -11,6 +12,9 @@ local KIND = "bluetooth"
 local open = ui_state.drawer_showing(KIND)
 local stack = ui_state.drawer_stack_for(KIND)
 local details_sel = ui_state.drawer_selection(KIND, "details")
+-- Pond's `errorText` for a tap on a blocked device (`bluetooth/State.qml:73`).
+local bt_error = disclosure.state("pond_bt_error", "")
+local BLOCKED = "This device is blocked in Bluetooth settings."
 
 local top_page = stack:map(function(entries)
     local last = entries and entries[#entries]
@@ -29,6 +33,134 @@ discovery_active:on_change(function(active)
         mantle.bluetooth:stop_discovery()
     end
 end)
+
+-- The device tapped in Nearby: once it pairs or connects, the stack returns to the list
+-- (`bluetooth/Panel.qml:22-26,32-33,44-51`).
+---@type string?
+local nearby_mac = nil
+
+local function settled(devices, mac)
+    return util.find(devices or {}, function(d) return d.mac == mac and d.busy == nil end) ~= nil
+end
+
+mantle.bluetooth:on_change(function(bt)
+    if not (nearby_mac and bt and open:get()) then
+        return
+    end
+    if settled(bt.connected_devices, nearby_mac) or settled(bt.paired_devices, nearby_mac) then
+        nearby_mac = nil
+        local entries = ui_state.drawer_stack:get() or {}
+        for i = #entries, 2, -1 do
+            if entries[i].page ~= "nearby" and entries[i].page ~= "details" then
+                break
+            end
+            ui_state.pop_drawer_page()
+        end
+    end
+end)
+
+-- Leaving Nearby, or closing the drawer over it, declines its pending pairing question
+-- (`bluetooth/Panel.qml:14-17`).
+-- ponytail: `mantle.bluetooth` has no CancelPairing, so a pair with no question open runs on.
+local nearby_shown = computed({ open, stack }, function(is_open, entries)
+    return is_open and util.find(entries or {}, function(entry) return entry.page == "nearby" end) ~= nil
+end, false)
+
+nearby_shown:on_change(function(shown)
+    if shown then
+        return
+    end
+    local request = (mantle.bluetooth:get() or {}).pairing_request
+    if request and request.mac == nearby_mac then
+        mantle.bluetooth:answer_pairing(request.mac, false)
+    end
+    nearby_mac = nil
+end)
+
+-- Pond's two-frame `StatusAnimation`: the frames swap every 750 ms, with no timer in Lua.
+local function status_animation(first, second, size, visible)
+    local function frame(source, from, to)
+        return image {
+            source = source,
+            width = size,
+            height = size,
+            fit = "contain",
+            opacity = from,
+            animate = {
+                opacity = {
+                    duration = 750,
+                    loops = "infinite",
+                    keyframes = { from, from, { value = to, duration = 0 }, to, { value = from, duration = 0 } },
+                },
+            },
+        }
+    end
+    return rect {
+        width = size,
+        height = size,
+        align_v = "center",
+        visible = visible,
+        children = { frame(first, 1, 0), frame(second, 0, 1) },
+    }
+end
+
+-- UPower peripherals by MAC, from the `…_dev_AA_BB_…` object path (`bluetooth/Devices.js:20-31`).
+-- ponytail: `PeripheralBattery` carries no native path, so this reads the MAC out of its `id`.
+local peripherals = mantle.battery:map(function(battery)
+    local out = {}
+    for _, power in ipairs(battery.peripherals or {}) do
+        local mac = power.id:match("%x%x_%x%x_%x%x_%x%x_%x%x_%x%x")
+        if mac then
+            out[mac:gsub("_", ":"):upper()] = {
+                percent = power.percent,
+                -- `name` falls back to the object name when UPower has no model or vendor.
+                model = power.name ~= power.id:match("[^/]+$") and power.name or nil,
+            }
+        end
+    end
+    return out
+end, {})
+
+-- BlueZ's own battery first, then UPower's.
+local function battery_of(dev, powers)
+    local power = powers[dev.mac]
+    return dev.battery or (power and power.percent)
+end
+
+-- `battery/Indicator.qml`: the outline filled to the charge.
+local function battery_indicator(percent)
+    return rect {
+        width = 16,
+        height = 16,
+        align_v = "center",
+        children = {
+            icon { name = icons.asset.battery_outline, size = 16, foreground = theme.color("text") },
+            rect {
+                width = 4,
+                height = math.floor(9 * math.max(0, math.min(100, percent)) / 100 + 0.5),
+                align_v = "end",
+                margin = { left = 6, bottom = 3 },
+                background = theme.color("text"),
+            },
+        },
+    }
+end
+
+-- Pond's `activate`: a blocked device only explains itself (`bluetooth/State.qml:71-75`).
+local function activate(dev, connected, paired)
+    if dev.blocked then
+        bt_error:set(BLOCKED)
+        return
+    end
+    bt_error:set("")
+    if connected then
+        mantle.bluetooth:disconnect(dev.mac)
+    elseif paired then
+        mantle.bluetooth:connect(dev.mac)
+    else
+        mantle.bluetooth:pair(dev.mac)
+    end
+end
 
 local CATEGORY_ICONS = {
     headphones = icons.asset.bt_headphone,
@@ -88,7 +220,7 @@ local function device_row(entry, prefix)
     local dev = entry.device
     local row_hover = hover("pond_bt_" .. prefix .. "_" .. dev.mac)
     local info_hover = hover("pond_bt_info_" .. prefix .. "_" .. dev.mac)
-    local show_battery = entry.connected and dev.battery ~= nil
+    local show_battery = entry.connected and entry.battery ~= nil
     local busy = dev.busy ~= nil
 
     local trailing = {}
@@ -126,8 +258,9 @@ local function device_row(entry, prefix)
             visible = row_hover,
             background = theme.color("outline"),
         }
+        trailing[#trailing + 1] = battery_indicator(entry.battery)
         trailing[#trailing + 1] = text {
-            content = string.format("%d%%", dev.battery),
+            content = string.format("%d%%", entry.battery),
             font = theme.font.body,
             font_size = theme.font.md,
             font_weight = 500,
@@ -146,13 +279,7 @@ local function device_row(entry, prefix)
     }
 
     if busy then
-        trailing[#trailing + 1] = image {
-            source = icons.asset.bt_connecting_1,
-            width = 16,
-            height = 16,
-            fit = "contain",
-            align_v = "center",
-        }
+        trailing[#trailing + 1] = status_animation(icons.asset.bt_connecting_1, icons.asset.bt_connecting_2, 16)
     else
         trailing[#trailing + 1] = rect {
             width = 16,
@@ -195,17 +322,10 @@ local function device_row(entry, prefix)
             if busy then
                 return
             end
-            if entry.connected then
-                mantle.bluetooth:disconnect(dev.mac)
-            elseif entry.paired then
-                if not dev.blocked then
-                    mantle.bluetooth:connect(dev.mac)
-                end
-            else
-                if not dev.blocked then
-                    mantle.bluetooth:pair(dev.mac)
-                end
+            if prefix == "nearby" and not dev.blocked then
+                nearby_mac = dev.mac
             end
+            activate(dev, entry.connected, entry.paired)
         end,
         children = {
             image {
@@ -236,13 +356,19 @@ end
 
 -- Page 1: Paired & connected devices (`bluetooth/Devices.qml`: 292px page, 8px list bottom padding).
 local function build_devices_page()
-    local paired_items = mantle.bluetooth:map(function(bt)
-        if not bt.enabled then
+    local paired_items = computed({ mantle.bluetooth, peripherals }, function(bt, powers)
+        if not (bt and bt.enabled) then
             return {}
         end
         local out = {}
         for _, dev in ipairs(util.sorted_devices(bt.connected_devices)) do
-            out[#out + 1] = { key = "c:" .. dev.mac, device = dev, connected = true, paired = true }
+            out[#out + 1] = {
+                key = "c:" .. dev.mac,
+                device = dev,
+                connected = true,
+                paired = true,
+                battery = battery_of(dev, powers),
+            }
         end
         for _, dev in ipairs(util.sorted_devices(bt.paired_devices)) do
             out[#out + 1] = { key = "p:" .. dev.mac, device = dev, connected = false, paired = true }
@@ -277,6 +403,7 @@ local function build_devices_page()
             },
         },
         items = paired_items,
+        message = bt_error,
         each = function(entry) return device_row(entry, "paired") end,
         footer = function()
             return drawer.footer_row("bt_search", icons.asset.bt_search, "Search nearby devices", function()
@@ -329,14 +456,7 @@ local function build_nearby_page()
             drawer.header({
                 drawer.title("Nearby devices"),
                 rect { width = "fill" },
-                image {
-                    source = icons.asset.bt_searching_1,
-                    visible = discovering,
-                    width = 24,
-                    height = 24,
-                    fit = "contain",
-                    align_v = "center",
-                },
+                status_animation(icons.asset.bt_searching_1, icons.asset.bt_searching_2, 28, discovering),
             }, 48, 64),
             drawer.divider(),
             -- `Nearby.qml`: divider at 63.5, list from y 68.
@@ -363,6 +483,16 @@ local function build_nearby_page()
                         foreground = theme.color("text"),
                         opacity = 0.5,
                     },
+                    text {
+                        content = bt_error,
+                        visible = bt_error:map(function(msg) return msg ~= "" end),
+                        width = theme.panel.field_width,
+                        margin = { left = 12, top = 6, bottom = 6 },
+                        wrap = "word",
+                        font = theme.font.body,
+                        font_size = theme.font.sm,
+                        foreground = theme.color("errorText"),
+                    },
                 },
             },
         },
@@ -371,67 +501,74 @@ end
 
 -- Page 3: Device details (`bluetooth/Details.qml` + `DeviceDetails.qml` + BlueZ codec switcher).
 local function build_details_page()
-    local detail_model = computed({ mantle.bluetooth, bt_cards, details_sel }, function(bt, cards, sel)
-        local mac = sel and sel.mac or ""
-        local dev, connected, paired = nil, false, false
-        if bt and mac ~= "" then
-            dev = util.find(bt.connected_devices or {}, function(d) return d.mac == mac end)
-            if dev then
-                connected, paired = true, true
-            else
-                dev = util.find(bt.paired_devices or {}, function(d) return d.mac == mac end)
+    local detail_model = computed({ mantle.bluetooth, bt_cards, details_sel, peripherals },
+        function(bt, cards, sel, powers)
+            local mac = sel and sel.mac or ""
+            local dev, connected, paired = nil, false, false
+            if bt and mac ~= "" then
+                dev = util.find(bt.connected_devices or {}, function(d) return d.mac == mac end)
                 if dev then
-                    paired = true
+                    connected, paired = true, true
                 else
-                    dev = util.find(bt.discovered_devices or {}, function(d) return d.mac == mac end)
+                    dev = util.find(bt.paired_devices or {}, function(d) return d.mac == mac end)
+                    if dev then
+                        paired = true
+                    else
+                        dev = util.find(bt.discovered_devices or {}, function(d) return d.mac == mac end)
+                    end
                 end
             end
-        end
-        if not dev then
-            return {
-                title = "Device unavailable",
-                icon = icons.asset.bt_logo,
-                rows = { { label = "Status", value = "This device is no longer available." } },
-                can_forget = false,
-                can_act = false,
-                act_label = "Connect",
-                card = nil,
+            if not dev then
+                return {
+                    title = "Device unavailable",
+                    icon = icons.asset.bt_logo,
+                    rows = { { label = "Status", value = "This device is no longer available." } },
+                    can_forget = false,
+                    can_act = false,
+                    act_label = "Connect",
+                    card = nil,
+                }
+            end
+            local rows = {
+                { label = "Device type",       value = CATEGORY_LABELS[dev.category or "generic"] or "Bluetooth device" },
+                { label = "Bluetooth address", value = dev.mac },
+                { label = "Connection",        value = connected and "Connected" or "Disconnected" },
+                { label = "Pairing",           value = paired and "Paired" or (dev.blocked and "Blocked" or "Not paired") },
             }
-        end
-        local rows = {
-            { label = "Device type",       value = CATEGORY_LABELS[dev.category or "generic"] or "Bluetooth device" },
-            { label = "Bluetooth address", value = dev.mac },
-            { label = "Connection",        value = connected and "Connected" or "Disconnected" },
-            { label = "Pairing",           value = paired and "Paired" or (dev.blocked and "Blocked" or "Not paired") },
-        }
-        if connected and dev.battery ~= nil then
-            rows[#rows + 1] = { label = "Battery", value = string.format("%d%%", dev.battery) }
-        end
-        local card = connected and cards and cards[dev.mac] or nil
-        if card and card.active_codec then
-            rows[#rows + 1] = { label = "Audio codec", value = card.active_codec }
-        end
-        local busy = dev.busy ~= nil
-        return {
-            title = display_name(dev),
-            mac = dev.mac,
-            icon = device_icon(dev),
-            rows = rows,
-            connected = connected,
-            paired = paired,
-            can_forget = paired and not busy,
-            can_act = (bt and bt.enabled == true) and not busy and not dev.blocked,
-            act_label = busy and "Working…" or (connected and "Disconnect" or (paired and "Connect" or "Pair")),
-            card = card,
-        }
-    end, {
-        title = "Device unavailable",
-        icon = icons.asset.bt_logo,
-        rows = {},
-        can_forget = false,
-        can_act = false,
-        act_label = "Connect",
-    })
+            local battery = battery_of(dev, powers)
+            if connected and battery ~= nil then
+                rows[#rows + 1] = { label = "Battery", value = string.format("%d%%", battery) }
+            end
+            local model = powers[dev.mac] and powers[dev.mac].model
+            if model then
+                rows[#rows + 1] = { label = "Model", value = model }
+            end
+            local card = connected and cards and cards[dev.mac] or nil
+            if card and card.active_codec then
+                rows[#rows + 1] = { label = "Audio codec", value = card.active_codec }
+            end
+            local busy = dev.busy ~= nil
+            return {
+                title = display_name(dev),
+                mac = dev.mac,
+                icon = device_icon(dev),
+                rows = rows,
+                connected = connected,
+                paired = paired,
+                can_forget = paired and not busy,
+                can_act = (bt and bt.enabled == true) and not busy,
+                device = dev,
+                act_label = busy and "Working…" or (connected and "Disconnect" or (paired and "Connect" or "Pair")),
+                card = card,
+            }
+        end, {
+            title = "Device unavailable",
+            icon = icons.asset.bt_logo,
+            rows = {},
+            can_forget = false,
+            can_act = false,
+            act_label = "Connect",
+        })
 
     return column {
         width = theme.panel.width,
@@ -486,6 +623,14 @@ local function build_details_page()
                     return out
                 end),
             },
+            rect {
+                width = "fill",
+                padding = { left = 20, right = 20, bottom = 8 },
+                visible = bt_error:map(function(msg) return msg ~= "" end),
+                children = {
+                    drawer.paragraph(bt_error, { size = theme.font.sm, color = theme.color("errorText") }),
+                },
+            },
             row {
                 width = "fill",
                 padding = { left = 8, right = 8, bottom = 8 },
@@ -501,15 +646,8 @@ local function build_details_page()
                     drawer.action_button("bt_act", detail_model:map(function(m) return m.act_label end),
                         detail_model:map(function(m) return m.can_act end), function()
                             local m = detail_model:get()
-                            if not m.mac then
-                                return
-                            end
-                            if m.connected then
-                                mantle.bluetooth:disconnect(m.mac)
-                            elseif m.paired then
-                                mantle.bluetooth:connect(m.mac)
-                            else
-                                mantle.bluetooth:pair(m.mac)
+                            if m.device then
+                                activate(m.device, m.connected, m.paired)
                             end
                         end),
                 },
